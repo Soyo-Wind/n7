@@ -20,6 +20,15 @@ typedef enum {
     NOV_TIER_NTESTED = 3, /* ntested:  未テスト */
 } nov_tier_t;
 
+// ドライバごとに1つ割り当てられるデバイス・ドライバ記述子 (R-- 領域)
+typedef struct {
+    nov_meta_t  meta;          // ドライバ単位のメタデータ(tier, device_uid, name)
+    const void *rx;            // R-X 領域に配置された関数ポインタテーブル(またはディスパッチ関数)
+    uintptr_t   mmio_base;     // 割り当てられたMMIOベースアドレス(不要なら0)
+    size_t      mmio_size;     // MMIO領域のサイズ
+    size_t      ctx_size;      // 呼び出し側(OS)がRW領域に確保すべき状態コンテキストのサイズ
+} nov_raw_dev_t;
+
 // 共通メタデータ (R: 読み取り専用)
 // すべての規格配列 [0], [1], ... の先頭フィールドに配置される。
 // 末尾番兵要素は rx == NULL で判定する。
