@@ -1,8 +1,8 @@
 .intel_syntax noprefix
 .section .text
-.global nov_trampoline_x86_64
+.global nov_trampoline
 
-// void nov_trampoline_x86_64(
+// void nov_trampoline(
 //     uintptr_t nov_mem_end,      // rdi: ペイロード第1引数
 //     const nov_table_t *table,   // rsi: ペイロード第2引数
 //     uintptr_t payload_entry,    // rdx: ジャンプ先アドレス
