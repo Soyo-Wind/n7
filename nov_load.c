@@ -10,6 +10,7 @@
 #define NOV_PERM_X   (1U << 2)
 
 #define NOV_MAX_DEVS_PER_CAT 16
+#define NOV_INITIAL_STACK_SIZE (64 * 1024)
 
 // プリミティブ
 extern void  plat_map_pages(uintptr_t addr, size_t size, uint32_t perm_flags);
@@ -17,6 +18,14 @@ extern bool  plat_verify_signature(const void *file_buf, size_t file_size, nov_t
 extern void  plat_memcpy(void *dst, const void *src, size_t n);
 extern void  plat_memset(void *dst, int val, size_t n);
 extern uintptr_t plat_assign_mmio(uint64_t device_uid, size_t *out_mmio_size);
+
+// nov_trampoline
+extern _Noreturn void nov_trampoline(
+    uintptr_t nov_mem_end,
+    const nov_table_t *table,
+    uintptr_t payload_entry,
+    uintptr_t payload_stack
+);
 
 // ページ境界切り上げ
 static inline uintptr_t align_up(uintptr_t val, uintptr_t align) {
@@ -124,12 +133,12 @@ typedef struct {
     size_t      size;
 } nov_file_blob_t;
 
-void nov_boot_and_jump(
+_Noreturn void nov_boot_and_jump(
     uintptr_t dram_base,
     uintptr_t dram_limit,
     const nov_file_blob_t *driver_files,
     size_t driver_count,
-    nov_entry_fn payload_entry
+    uintptr_t payload_entry
 ) {
     bump_alloc_t alloc = {
         .cursor = align_up(dram_base, NOV_PAGE_SIZE),
@@ -146,7 +155,7 @@ void nov_boot_and_jump(
 
     uintptr_t ro_base = alloc_pages(&alloc, ro_total_bytes, NOV_PERM_R);
     if (ro_base == 0) {
-        for (;;) { /* Fatal OOM */ }
+        for (;;) { __asm__ volatile("hlt"); }
     }
 
     uintptr_t ro_ptr = ro_base;
@@ -239,10 +248,24 @@ void nov_boot_and_jump(
     // 3. テーブル・メタデータ領域をRにロック
     plat_map_pages(ro_base, align_up(ro_total_bytes, NOV_PAGE_SIZE), NOV_PERM_R);
 
-    // 4. jmp
-    uintptr_t nov_mem_end = align_up(alloc.cursor, NOV_PAGE_SIZE);
-    payload_entry(nov_mem_end, (const nov_table_t *)ro_base);
+    // 4. ペイロード用の初期スタック領域を RW(NX) で確保
+    //    スタックは高位から低位へ伸びるため、確保領域の末尾が stack_top になる
+    uintptr_t stack_base = alloc_pages(&alloc, NOV_INITIAL_STACK_SIZE, NOV_PERM_R | NOV_PERM_W);
+    if (stack_base == 0) {
+        for (;;) { __asm__ volatile("hlt"); }
+    }
+    plat_map_pages(stack_base, NOV_INITIAL_STACK_SIZE, NOV_PERM_R | NOV_PERM_W);
+    uintptr_t stack_top = stack_base + NOV_INITIAL_STACK_SIZE;
 
-    // ペイロードからは原則戻らない
-    for (;;) {}
+    // 5. Nov 領域の終端アドレスを確定
+    // ペイロードはこのアドレスから先を自由に使用可能
+    uintptr_t nov_mem_end = align_up(alloc.cursor, NOV_PAGE_SIZE);
+
+    // 6. jmp
+    nov_trampoline(
+        nov_mem_end,
+        (const nov_table_t *)ro_base,
+        payload_entry,
+        stack_top
+    );
 }
