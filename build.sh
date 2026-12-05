@@ -29,6 +29,11 @@ CFLAGS_DRV=("${CFLAGS_COMMON[@]}" -fPIC -fno-plt)
 # ローダー・ペイロード用フラグ
 CFLAGS_BOOT=("${CFLAGS_COMMON[@]}" -mcmodel=kernel -fno-pic)
 
+adjust() {
+    find . -name "*.h|*.c" -exec sed -i 's/\xC2\xA0/ /g' {} +
+
+}
+
 clean() {
     echo "[CLEAN] Removing ${BUILD_DIR}/"
     rm -rf "${BUILD_DIR}"
