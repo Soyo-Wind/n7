@@ -23,10 +23,11 @@ SECTIONS
         *(COMMON)
     }
 
-    /* pack_nov.py が ELF から読み取って .nov ファイルのヘッダに埋めるため、
-       最終的な .raw バイナリ（コード本体）からは除外（または末尾配置） */
+    .nov_header (NOLOAD) : {
+        KEEP(*(.nov_header))
+    }
+
     /DISCARD/ : {
-        *(.nov_header)
         *(.comment)
         *(.note*)
         *(.eh_frame*)
