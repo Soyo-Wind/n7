@@ -11,6 +11,7 @@ QEMU="${QEMU:-qemu-system-x86_64}"
 BUILD_DIR="build"
 
 CFLAGS_COMMON=(
+    -std=c99
     -ffreestanding
     -fno-builtin
     -fno-stack-protector
