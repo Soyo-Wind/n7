@@ -2,8 +2,8 @@
 #include <stddef.h>
 #include "nov_abi.h"
 #include "nov_driver_fmt.h"
-#include "arch/amd64/cpu.h"
-#include "arch/amd64/io.h"
+#include "cpu.h"
+#include "io.h"
 
 #define COM1_PORT 0x3F8
 

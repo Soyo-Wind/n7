@@ -7,6 +7,7 @@ LD="${LD:-ld}"
 OBJCOPY="${OBJCOPY:-objcopy}"
 PYTHON="${PYTHON:-python3}"
 QEMU="${QEMU:-qemu-system-x86_64}"
+ARCH="${ARCH:-amd64}"
 
 BUILD_DIR="build"
 
@@ -21,6 +22,7 @@ CFLAGS_COMMON=(
     -Wall
     -Wextra
     -Iheader
+    -I$ARCH
 )
 
 # ドライバ専用フラグ: 完全PIC、GOT/PLT禁止
@@ -30,7 +32,22 @@ CFLAGS_DRV=("${CFLAGS_COMMON[@]}" -fPIC -fno-plt)
 CFLAGS_BOOT=("${CFLAGS_COMMON[@]}" -mcmodel=kernel -fno-pic)
 
 adjust() {
-    find . \( -name "*.h" -o -name "*.c" \) -exec sed -i 's/\xC2\xA0/ /g' {} +
+    echo "[ADJUST] Removing non-breaking spaces from source files..."
+    "${PYTHON}" -c '
+import glob
+
+for filepath in glob.glob("**/*.h", recursive=True) + glob.glob("**/*.c", recursive=True):
+    with open(filepath, "rb") as f:
+        content = f.read()
+    
+    # UTF-8のノーブレークスペース (\xC2\xA0) を通常の半角スペース (0x20) に置換
+    new_content = content.replace(b"\xC2\xA0", b" ")
+    
+    if content != new_content:
+        with open(filepath, "wb") as f:
+            f.write(new_content)
+        print(f"  Fixed: {filepath}")
+'
 }
 
 clean() {
@@ -43,8 +60,9 @@ build() {
 
     echo "[1/3] Building driver: serial_debug.nov"
     "${CC}" "${CFLAGS_DRV[@]}" -c driver/debug/serial_debug.c -o "${BUILD_DIR}/serial_debug.o"
-    "${LD}" -T linker/nov_driver.ld -nostdlib --no-dynamic-linker \
-        "${BUILD_DIR}/serial_debug.o" -o "${BUILD_DIR}/serial_debug.elf"
+    "${LD}" -T amd64/nov_driver.ld -nostdlib --no-dynamic-linker \
+    "${BUILD_DIR}/serial_debug.o" \
+    -o "${BUILD_DIR}/serial_debug.elf"
     "${OBJCOPY}" -O binary "${BUILD_DIR}/serial_debug.elf" "${BUILD_DIR}/serial_debug.raw"
     "${PYTHON}" script/pack_nov.py \
         "${BUILD_DIR}/serial_debug.elf" \
@@ -52,14 +70,14 @@ build() {
         "${BUILD_DIR}/serial_debug.nov"
 
     echo "[2/3] Compiling loader & payload objects"
-    "${CC}" "${CFLAGS_BOOT[@]}" -c amd64/boot_entry.S     -o "${BUILD_DIR}/boot_entry.o"
-    "${CC}" "${CFLAGS_BOOT[@]}" -c amd64/nov_trampoline.S -o "${BUILD_DIR}/nov_trampoline.o"
+    "${CC}" "${CFLAGS_BOOT[@]}" -c amd64/boot_entry.s     -o "${BUILD_DIR}/boot_entry.o"
+    "${CC}" "${CFLAGS_BOOT[@]}" -c amd64/nov_trampoline.s -o "${BUILD_DIR}/nov_trampoline.o"
     "${CC}" "${CFLAGS_BOOT[@]}" -c amd64/mmu.c            -o "${BUILD_DIR}/mmu.o"
     "${CC}" "${CFLAGS_BOOT[@]}" -c core/nov_load.c         -o "${BUILD_DIR}/nov_load.o"
     "${CC}" "${CFLAGS_BOOT[@]}" -c payload/main.c       -o "${BUILD_DIR}/payload.o"
 
     echo "[3/3] Linking final image: ${BUILD_DIR}/nov_boot.elf"
-    "${LD}" -T linker/boot.ld -nostdlib \
+    "${LD}" -T amd64/linker.ld -nostdlib \
         "${BUILD_DIR}/boot_entry.o" \
         "${BUILD_DIR}/nov_trampoline.o" \
         "${BUILD_DIR}/mmu.o" \
@@ -77,7 +95,11 @@ run() {
     echo "[RUN] Converse ELF-Type ${BUILD_DIR}/nov_boot.elf"
     objcopy -O elf32-i386 ${BUILD_DIR}/nov_boot.elf ${BUILD_DIR}/nov_boot32.elf
     echo "[QEMU] Booting ${BUILD_DIR}/nov_boot32.elf..."
-    exec "${QEMU}" -kernel "${BUILD_DIR}/nov_boot32.elf" -serial stdio -display none -no-reboot
+    exec timeout 10s "${QEMU}" \
+        -kernel "${BUILD_DIR}/nov_boot32.elf" \
+        -serial stdio \
+        -display none \
+        -no-reboot
 }
 
 adjust
