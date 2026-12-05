@@ -74,8 +74,10 @@ run() {
     build
     echo "[RUN] Checking ${BUILD_DIR}"
     ls ${BUILD_DIR}
-    echo "[QEMU] Booting ${BUILD_DIR}/nov_boot.elf..."
-    exec "${QEMU}" -kernel "${BUILD_DIR}/nov_boot.elf" -serial stdio -display none -no-reboot
+    echo "[RUN] Converse ELF-Type ${BUILD_DIR}/nov_boot.elf"
+    objcopy -O elf32-i386 ${BUILD_DIR}/nov_boot.elf ${BUILD_DIR}/nov_boot32.elf
+    echo "[QEMU] Booting ${BUILD_DIR}/nov_boot32.elf..."
+    exec "${QEMU}" -kernel "${BUILD_DIR}/nov_boot32.elf" -serial stdio -display none -no-reboot
 }
 
 adjust
