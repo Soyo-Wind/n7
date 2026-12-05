@@ -76,7 +76,7 @@ build() {
     "${CC}" "${CFLAGS_BOOT[@]}" -c payload/main.c       -o "${BUILD_DIR}/payload.o"
 
     echo "[3/3] Linking final image: ${BUILD_DIR}/nov_boot.elf"
-    "${LD}" -T linker/boot.ld -nostdlib \
+    "${LD}" -T amd64/linker.ld -nostdlib \
         "${BUILD_DIR}/boot_entry.o" \
         "${BUILD_DIR}/nov_trampoline.o" \
         "${BUILD_DIR}/mmu.o" \
