@@ -106,7 +106,7 @@ run() {
         -kernel "${BUILD_DIR}/nov_boot32.elf" \
         -serial stdio \
         -display none \
-        -d int,cpu_reset \
+#        -d int,cpu_reset \
         -no-reboot
 }
 
