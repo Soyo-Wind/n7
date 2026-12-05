@@ -20,6 +20,16 @@ typedef enum {
     NOV_TIER_NTESTED = 3, /* ntested:  未テスト */
 } nov_tier_t;
 
+// 共通メタデータ (R: 読み取り専用)
+// すべての規格配列 [0], [1], ... の先頭フィールドに配置される。
+// 末尾番兵要素は rx == NULL で判定する。
+typedef struct {
+    uint32_t tier;       /* nov_tier_t (official / eduser / ntested) */
+    uint32_t _pad;
+    uint64_t device_uid; /* 同一物理デバイス由来の束を紐づけるID */
+    const char *name;       /* R: 個体・ドライバ識別名 */
+} nov_meta_t;
+
 // ドライバごとに1つ割り当てられるデバイス・ドライバ記述子 (R-- 領域)
 typedef struct {
     nov_meta_t  meta;          // ドライバ単位のメタデータ(tier, device_uid, name)
@@ -28,16 +38,6 @@ typedef struct {
     size_t      mmio_size;     // MMIO領域のサイズ
     size_t      ctx_size;      // 呼び出し側(OS)がRW領域に確保すべき状態コンテキストのサイズ
 } nov_raw_dev_t;
-
-// 共通メタデータ (R: 読み取り専用)
-// すべての規格配列 [0], [1], ... の先頭フィールドに配置される。
-// 末尾番兵要素は rx == NULL で判定する。
-typedef struct {
-    uint32_t tier;       /* nov_tier_t (official / eduser / ntested) */
-    uint32_t _pad;
-    uint64_t device_uid; /* 同一物理デバイス由来の束を紐づけるID */
-    const char *name;       /* R: 個体・ドライバ識別名 */
-} nov_meta_t;
 
 /* 1. 演算・アクセラレータ系 */
 typedef struct { const nov_raw_dev_t *raw; } nov_graphic_t;
