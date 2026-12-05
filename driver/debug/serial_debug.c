@@ -1,24 +1,12 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "nov_abi.h"
+#include "nov_debug.h"
 #include "nov_driver_fmt.h"
 #include "cpu.h"
 #include "io.h"
 
 #define COM1_PORT 0x3F8
-
-typedef struct {
-    nov_status_t status;
-    uint32_t     _pad;
-    uint64_t     bytes_written;
-    uint64_t     elapsed_cycles;
-} nov_debug_result_t;
-
-typedef struct {
-    uint16_t port;
-    uint8_t  initialized;
-    uint8_t  _pad[5];
-} serial_ctx_t;
 
 static void uart_init(uint16_t port) {
     arch_port_out8(port + 1, 0x00); // 割り込み無効化
