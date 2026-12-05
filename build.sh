@@ -7,7 +7,7 @@ LD="${LD:-ld}"
 OBJCOPY="${OBJCOPY:-objcopy}"
 PYTHON="${PYTHON:-python3}"
 QEMU="${QEMU:-qemu-system-x86_64}"
-ARCH="${ARCH:amd64}"
+ARCH="${ARCH:-amd64}"
 
 BUILD_DIR="build"
 
