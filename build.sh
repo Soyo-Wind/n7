@@ -37,7 +37,7 @@ build() {
     mkdir -p "${BUILD_DIR}"
 
     echo "[1/3] Building driver: serial_debug.nov"
-    "${CC}" "${CFLAGS_DRV[@]}" -c drivers/debug/serial_debug.c -o "${BUILD_DIR}/serial_debug.o"
+    "${CC}" "${CFLAGS_DRV[@]}" -c driver/debug/serial_debug.c -o "${BUILD_DIR}/serial_debug.o"
     "${LD}" -T linker/nov_driver.ld -nostdlib --no-dynamic-linker \
         "${BUILD_DIR}/serial_debug.o" -o "${BUILD_DIR}/serial_debug.elf"
     "${OBJCOPY}" -O binary "${BUILD_DIR}/serial_debug.elf" "${BUILD_DIR}/serial_debug.raw"
