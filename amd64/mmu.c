@@ -96,10 +96,9 @@ _Noreturn void amd64_boot_start(void) {
         }
     };
 
-    // 0x00100000 (1MB) 〜 0x00400000 (4MB) に Persistent Nov Region を構築し、
-    // 高位 (0x01000000〜) に配置された kernel_main へ完全撤退ジャンプ！
+    // 0x00100000 はローダー自身が使っているため、0x00200000 (2MB) 〜 0x00400000 (4MB) を渡す
     nov_boot_and_jump(
-        0x00100000ULL,
+        0x00200000ULL,
         0x00400000ULL,
         drivers,
         1,
