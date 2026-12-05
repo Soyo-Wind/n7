@@ -1,7 +1,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "nov_abi.h"
-#include "arch/amd64/cpu.h"
+#include "cpu.h"
 
 typedef struct {
     nov_status_t status;
