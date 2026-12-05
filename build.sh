@@ -90,6 +90,8 @@ build() {
 
 run() {
     build
+    echo "[RUN] Checking ${BUILD_DIR}"
+    ls ${BUILD_DIR}
     echo "[QEMU] Booting ${BUILD_DIR}/nov_boot.elf..."
 
     exec timeout 10s "${QEMU}" \
