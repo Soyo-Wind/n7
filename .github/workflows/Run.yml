@@ -16,6 +16,8 @@ jobs:
     
     steps:
     - uses: actions/checkout@v6
+    - name: install qemu
+      run: apt install qemu-system-x86_64
     - name: run
       run: |
         chmod +x build.sh
