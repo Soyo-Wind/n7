@@ -22,8 +22,7 @@ CFLAGS_COMMON=(
     -Wall
     -Wextra
     -Iheader
-    -mno-avx
-    -mno-avx2
+    -march=x86-64
     -I$ARCH
 )
 
