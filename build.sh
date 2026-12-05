@@ -30,7 +30,22 @@ CFLAGS_DRV=("${CFLAGS_COMMON[@]}" -fPIC -fno-plt)
 CFLAGS_BOOT=("${CFLAGS_COMMON[@]}" -mcmodel=kernel -fno-pic)
 
 adjust() {
-    find . \( -name "*.h" -o -name "*.c" \) -exec sed -i 's/\xC2\xA0/ /g' {} +
+    echo "[ADJUST] Removing non-breaking spaces from source files..."
+    "${PYTHON}" -c '
+import glob
+
+for filepath in glob.glob("**/*.h", recursive=True) + glob.glob("**/*.c", recursive=True):
+    with open(filepath, "rb") as f:
+        content = f.read()
+    
+    # UTF-8のノーブレークスペース (\xC2\xA0) を通常の半角スペース (0x20) に置換
+    new_content = content.replace(b"\xC2\xA0", b" ")
+    
+    if content != new_content:
+        with open(filepath, "wb") as f:
+            f.write(new_content)
+        print(f"  Fixed: {filepath}")
+'
 }
 
 clean() {
