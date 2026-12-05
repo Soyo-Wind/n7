@@ -6,7 +6,7 @@ CC="${CC:-gcc}"
 LD="${LD:-ld}"
 OBJCOPY="${OBJCOPY:-objcopy}"
 PYTHON="${PYTHON:-python3}"
-QEMU="${QEMU:-qemu-system-i386}"
+QEMU="${QEMU:-qemu-system-x64}"
 ARCH="${ARCH:-amd64}"
 
 BUILD_DIR="build"
