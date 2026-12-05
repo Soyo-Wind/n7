@@ -77,6 +77,8 @@ run() {
     exec "${QEMU}" -kernel "${BUILD_DIR}/nov_boot.elf" -serial stdio -display none -no-reboot
 }
 
+adjust
+
 case "${1:-build}" in
     build)
         build
