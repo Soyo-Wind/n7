@@ -90,8 +90,18 @@ build() {
 
 run() {
     build
-    echo "[QEMU] Booting ${BUILD_DIR}/nov_boot.elf..."
-    exec "${QEMU}" -kernel "${BUILD_DIR}/nov_boot.elf" -serial stdio -display none -no-reboot
+
+    "${OBJCOPY}" -O binary \
+        "${BUILD_DIR}/nov_boot.elf" \
+        "${BUILD_DIR}/nov_boot.bin"
+
+    echo "[QEMU] Booting ${BUILD_DIR}/nov_boot.bin..."
+    exec "${QEMU}" \
+        -drive format=raw,file="${BUILD_DIR}/nov_boot.bin",if=ide \
+        -boot c \
+        -serial stdio \
+        -display none \
+        -no-reboot
 }
 
 adjust
