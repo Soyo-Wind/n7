@@ -29,7 +29,7 @@ CFLAGS_COMMON=(
 CFLAGS_DRV=("${CFLAGS_COMMON[@]}" -fPIC -fno-plt)
 
 # ローダー・ペイロード用フラグ
-CFLAGS_BOOT=("${CFLAGS_COMMON[@]}" -mcmodel=kernel -fno-pic)
+CFLAGS_BOOT=("${CFLAGS_COMMON[@]}" -mcmodel=small -fno-pic)
 
 adjust() {
     echo "[ADJUST] Removing non-breaking spaces from source files..."
@@ -96,6 +96,8 @@ run() {
     ls ${BUILD_DIR}
     echo "[RUN] Converse ELF-Type ${BUILD_DIR}/nov_boot.elf"
     objcopy -O elf32-i386 ${BUILD_DIR}/nov_boot.elf ${BUILD_DIR}/nov_boot32.elf
+    echo "[DEBUG] dump ${BUILD_DIR}/nov_boot32.elf"
+    objdump -d -M intel build/nov_boot32.elf | grep -C 10 "8002e3:"
     echo "[QEMU] Booting ${BUILD_DIR}/nov_boot32.elf..."
     exec timeout 10s "${QEMU}" \
         -kernel "${BUILD_DIR}/nov_boot32.elf" \
