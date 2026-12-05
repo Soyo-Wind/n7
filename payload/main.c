@@ -1,16 +1,8 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "nov_abi.h"
+#include "nov_debug.h"
 #include "cpu.h"
-
-typedef struct {
-    nov_status_t status;
-    uint32_t     _pad;
-    uint64_t     bytes_written;
-    uint64_t     elapsed_cycles;
-} nov_debug_result_t;
-
-typedef nov_debug_result_t (*nov_debug_write_fn)(void *ctx, const char *buf, size_t len);
 
 static void write_u64_dec(nov_debug_write_fn fn, void *ctx, uint64_t val) {
     char buf[24];
