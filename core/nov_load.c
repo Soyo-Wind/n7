@@ -3,6 +3,7 @@
 #include <stdbool.h>
 #include "nov_abi.h"
 #include "nov_driver_fmt.h"
+#include "plat.h"
 #include "cpu.h"
 
 #define NOV_PERM_R   (1U << 0)
