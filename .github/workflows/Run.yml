@@ -13,4 +13,6 @@ jobs:
     steps:
     - uses: actions/checkout@v6
     - name: run
-      run: ./build.sh run
+      run: |
+        chmod +x build.sh
+        ./build.sh run
