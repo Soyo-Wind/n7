@@ -6,8 +6,7 @@ SECTIONS
     . = 0x0;
 
     .text : {
-        /* 通常の関数 (uart_init, uart_putc) を先に配置し、
-           nov_serial_write のオフセットが 0 にならないようにする */
+        BYTE(0x90);          /* ★追加: オフセット0回避用の1バイトNOP */
         *(.text)
         *(.text.*)
     }
