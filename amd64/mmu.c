@@ -3,6 +3,7 @@
 #include <stdbool.h>
 #include "nov_abi.h"
 #include "nov_driver_fmt.h"
+#include "plat.h"
 
 #define PTE_P   (1ULL << 0)
 #define PTE_W   (1ULL << 1)
