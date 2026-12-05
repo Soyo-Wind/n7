@@ -34,6 +34,6 @@ SECTIONS
     /* ペイロード領域 (16MB地点) */
     . = 0x01000000;
     .payload : ALIGN(4096) {
-        build/kernel_main.o(.text* .rodata* .data* .bss*)
+        build/payload.o(.text* .rodata* .data* .bss*)
     }
 }
