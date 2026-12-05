@@ -10,25 +10,25 @@ SECTIONS
         KEEP(*(.multiboot))
         build/boot_entry.o(.text*)
         build/mmu.o(.text*)
-        build/nov_loader.o(.text*)
+        build/nov_load.o(.text*)
         build/nov_trampoline.o(.text*)
     }
 
     .rodata : ALIGN(4096) {
         build/boot_entry.o(.rodata*)
         build/mmu.o(.rodata*)
-        build/nov_loader.o(.rodata*)
+        build/nov_load.o(.rodata*)
     }
 
     .data : ALIGN(4096) {
         build/mmu.o(.data*)
-        build/nov_loader.o(.data*)
+        build/nov_load.o(.data*)
     }
 
     .bss : ALIGN(4096) {
         build/boot_entry.o(.bss*)
         build/mmu.o(.bss*)
-        build/nov_loader.o(.bss*)
+        build/nov_load.o(.bss*)
     }
 
     /* ペイロード領域 (16MB地点) */
