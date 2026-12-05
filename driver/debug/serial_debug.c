@@ -1,6 +1,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "nov_abi.h"
+#include "nov_debug.h"
 #include "nov_driver_fmt.h"
 #include "cpu.h"
 #include "io.h"
