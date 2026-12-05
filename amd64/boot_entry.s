@@ -90,6 +90,43 @@ long_mode_entry:
     mov es, ax
     mov ss, ax
     mov rsp, offset boot_stack_top
+
+    /* =====================================================================
+     * 1. FPU & SSE (XMM0-XMM15) の有効化
+     * ===================================================================== */
+    mov rax, cr0
+    and ax, 0xFFFB                /* CR0.EM (Bit 2) クリア: FPUエミュレーション無効 */
+    or  ax, 0x0002                /* CR0.MP (Bit 1) セット: Monitor Coprocessor */
+    mov cr0, rax
+
+    mov rax, cr4
+    or  rax, (1 << 9) | (1 << 10) /* CR4.OSFXSR (Bit 9) | CR4.OSXMMEXCPT (Bit 10) */
+    mov cr4, rax
+
+    fninit                        /* x87 FPU 状態初期化 */
+
+    /* =====================================================================
+     * 2. AVX / AVX2 (YMM0-YMM15) の有効化 (CPUID で対応確認後)
+     * ===================================================================== */
+    mov eax, 1
+    cpuid
+    /* ECX Bit 26 (XSAVE) と Bit 28 (AVX) の両方が 1 か確認 */
+    and ecx, (1 << 26) | (1 << 28)
+    cmp ecx, (1 << 26) | (1 << 28)
+    jne .skip_avx
+
+    /* CR4.OSXSAVE (Bit 18) を有効化 (xgetbv / xsetbv 実行に必須) */
+    mov rax, cr4
+    or  rax, (1 << 18)
+    mov cr4, rax
+
+    /* XCR0 レジスタを設定: x87(Bit 0) | SSE(Bit 1) | AVX(Bit 2) */
+    xor ecx, ecx                  /* XCR0 を指定 (ECX = 0) */
+    xgetbv                        /* 現在の XCR0 を EDX:EAX に取得 */
+    or  eax, (1 << 0) | (1 << 1) | (1 << 2)
+    xsetbv                        /* XCR0 に書き戻して YMM を有効化 */
+
+.skip_avx:
     call amd64_boot_start
 1:  hlt
     jmp 1b
