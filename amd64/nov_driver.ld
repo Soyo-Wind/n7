@@ -6,8 +6,10 @@ SECTIONS
     . = 0x0;
 
     .text : {
-        *(.text.rx_entry)
-        *(.text*)
+        /* 通常の関数 (uart_init, uart_putc) を先に配置し、
+           nov_serial_write のオフセットが 0 にならないようにする */
+        *(.text)
+        *(.text.*)
     }
 
     .rodata : {
