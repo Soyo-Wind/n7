@@ -19,7 +19,7 @@ CFLAGS_COMMON=(
     -O2
     -Wall
     -Wextra
-    -Iinclude
+    -Iheader
 )
 
 # ドライバ専用フラグ: 完全PIC、GOT/PLT禁止
