@@ -1,0 +1,20 @@
+name: Run test
+
+on:
+  push:
+    branches: [ "dev" ]
+  pull_request:
+    branches:
+      - main
+      - dev
+
+jobs:
+  build:
+    runs-on: ubuntu-slim
+    
+    steps:
+    - uses: actions/checkout@v6
+    - name: run
+      run: |
+        chmod +x build.sh
+        ./build.sh run
