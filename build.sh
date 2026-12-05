@@ -73,7 +73,7 @@ build() {
     "${CC}" "${CFLAGS_BOOT[@]}" -c amd64/boot_entry.s     -o "${BUILD_DIR}/boot_entry.o"
     "${CC}" "${CFLAGS_BOOT[@]}" -c amd64/nov_trampoline.s -o "${BUILD_DIR}/nov_trampoline.o"
     "${CC}" "${CFLAGS_BOOT[@]}" -c amd64/mmu.c            -o "${BUILD_DIR}/mmu.o"
-    "${CC}" "${CFLAGS_BOOT[@]}" -c "${ARCH}/console.c"    -o "${BUILD_DIR}/console.o
+    "${CC}" "${CFLAGS_BOOT[@]}" -c "${ARCH}/console.c"    -o "${BUILD_DIR}/console.o"
     "${CC}" "${CFLAGS_BOOT[@]}" -c core/nov_load.c        -o "${BUILD_DIR}/nov_load.o"
     "${CC}" "${CFLAGS_BOOT[@]}" -c payload/main.c         -o "${BUILD_DIR}/payload.o"
 
