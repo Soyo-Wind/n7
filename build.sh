@@ -41,7 +41,7 @@ build() {
     "${LD}" -T linker/nov_driver.ld -nostdlib --no-dynamic-linker \
         "${BUILD_DIR}/serial_debug.o" -o "${BUILD_DIR}/serial_debug.elf"
     "${OBJCOPY}" -O binary "${BUILD_DIR}/serial_debug.elf" "${BUILD_DIR}/serial_debug.raw"
-    "${PYTHON}" tools/pack_nov.py \
+    "${PYTHON}" script/pack_nov.py \
         "${BUILD_DIR}/serial_debug.elf" \
         "${BUILD_DIR}/serial_debug.raw" \
         "${BUILD_DIR}/serial_debug.nov"
