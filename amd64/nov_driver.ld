@@ -5,10 +5,16 @@ SECTIONS
 {
     . = 0x0;
 
+    /* 1. 先頭 64 バイト (0x00 〜 0x3F) にヘッダを配置 */
+    .nov_header : {
+        KEEP(*(.nov_header))
+        . = 64; /* 64バイト境界までパディングを保証 */
+    }
+
+    /* 2. 64バイト目 (0x40) 以降にコードとデータを配置 */
     .text : {
-        BYTE(0x90);          /* ★追加: オフセット0回避用の1バイトNOP */
-        *(.text)
-        *(.text.*)
+        *(.text.rx_entry)
+        *(.text*)
     }
 
     .rodata : {
@@ -22,10 +28,6 @@ SECTIONS
     .bss : {
         *(.bss*)
         *(COMMON)
-    }
-
-    .nov_header (NOLOAD) : {
-        KEEP(*(.nov_header))
     }
 
     /DISCARD/ : {
