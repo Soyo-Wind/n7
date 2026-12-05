@@ -73,14 +73,16 @@ build() {
     "${CC}" "${CFLAGS_BOOT[@]}" -c amd64/boot_entry.s     -o "${BUILD_DIR}/boot_entry.o"
     "${CC}" "${CFLAGS_BOOT[@]}" -c amd64/nov_trampoline.s -o "${BUILD_DIR}/nov_trampoline.o"
     "${CC}" "${CFLAGS_BOOT[@]}" -c amd64/mmu.c            -o "${BUILD_DIR}/mmu.o"
-    "${CC}" "${CFLAGS_BOOT[@]}" -c core/nov_load.c         -o "${BUILD_DIR}/nov_load.o"
-    "${CC}" "${CFLAGS_BOOT[@]}" -c payload/main.c       -o "${BUILD_DIR}/payload.o"
+    "${CC}" "${CFLAGS_BOOT[@]}" -c "${ARCH}/console.c"    -o "${BUILD_DIR}/console.o
+    "${CC}" "${CFLAGS_BOOT[@]}" -c core/nov_load.c        -o "${BUILD_DIR}/nov_load.o"
+    "${CC}" "${CFLAGS_BOOT[@]}" -c payload/main.c         -o "${BUILD_DIR}/payload.o"
 
     echo "[3/3] Linking final image: ${BUILD_DIR}/nov_boot.elf"
     "${LD}" -T amd64/linker.ld -nostdlib \
         "${BUILD_DIR}/boot_entry.o" \
         "${BUILD_DIR}/nov_trampoline.o" \
         "${BUILD_DIR}/mmu.o" \
+        "${BUILD_DIR}/console.o" \
         "${BUILD_DIR}/nov_load.o" \
         "${BUILD_DIR}/payload.o" \
         -o "${BUILD_DIR}/nov_boot.elf"
