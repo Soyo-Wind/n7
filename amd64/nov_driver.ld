@@ -2,15 +2,14 @@ OUTPUT_FORMAT("elf64-x86-64")
 
 SECTIONS
 {
-    . = 0x0;
+    . = 0;
 
-    /* 1. 先頭 64 バイト (0x00 〜 0x3F) にヘッダを配置 */
-    .nov_header : {
+    .nov_header 0x0 : {
         KEEP(*(.nov_header))
-        . = 64; /* 64バイト境界までパディングを保証 */
     }
 
-    /* 2. 64バイト目 (0x40) 以降にコードとデータを配置 */
+    . = 0x40;
+
     .text : {
         *(.text.rx_entry)
         *(.text*)
@@ -24,7 +23,7 @@ SECTIONS
         *(.data*)
     }
 
-    .bss : {
+    .bss (NOLOAD) : {
         *(.bss*)
         *(COMMON)
     }
@@ -33,5 +32,15 @@ SECTIONS
         *(.comment)
         *(.note*)
         *(.eh_frame*)
+        *(.got*)
+        *(.plt*)
+        *(.dynamic)
+        *(.dynsym)
+        *(.dynstr)
+        *(.gnu.hash)
+        *(.hash)
+        *(.interp)
+        *(.rela*)
+        *(.rel*)
     }
 }

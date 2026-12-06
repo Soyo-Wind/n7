@@ -9,12 +9,12 @@
 #define COM1_PORT 0x3F8
 
 static void uart_init(uint16_t port) {
-    arch_port_out8(port + 1, 0x00); // 割り込み無効化
-    arch_port_out8(port + 3, 0x80); // DLAB有効化
-    arch_port_out8(port + 0, 0x01); // 115200 bps (下位)
-    arch_port_out8(port + 1, 0x00); // 115200 bps (上位)
-    arch_port_out8(port + 3, 0x03); // 8N1
-    arch_port_out8(port + 2, 0xC7); // FIFO有効化
+    arch_port_out8(port + 1, 0x00);
+    arch_port_out8(port + 3, 0x80);
+    arch_port_out8(port + 0, 0x01);
+    arch_port_out8(port + 1, 0x00);
+    arch_port_out8(port + 3, 0x03);
+    arch_port_out8(port + 2, 0xC7);
 }
 
 static void uart_putc(uint16_t port, uint8_t ch) {
@@ -25,13 +25,13 @@ static void uart_putc(uint16_t port, uint8_t ch) {
 }
 
 __attribute__((section(".text.rx_entry"), used))
-nov_debug_result_t nov_serial_write(void *raw_ctx, const char *buf, size_t len) {
+ov_debug_result_t nov_serial_write(void *raw_ctx, const char *buf, size_t len) {
     uint64_t start_cycles = arch_read_cycles();
-    nov_debug_result_t res = {
-        .status         = NOV_OK,
-        .bytes_written  = 0,
-        .elapsed_cycles = 0
-    };
+    nov_debug_result_t res;
+
+    res.status = NOV_OK;
+    res.bytes_written = 0;
+    res.elapsed_cycles = 0;
 
     if (!raw_ctx || (!buf && len > 0)) {
         res.status = NOV_ERR_INVALID_ARG;

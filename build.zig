@@ -53,8 +53,9 @@ pub fn build(b: *std.Build) void {
     };
 
     const drv_flags = common_flags ++ [_][]const u8{
-        "-fPIC",
+        "-fno-pic",
         "-fno-plt",
+        "-msmall-data-threshold=0",
     };
 
     const boot_flags = common_flags ++ [_][]const u8{
@@ -62,27 +63,6 @@ pub fn build(b: *std.Build) void {
         "-fno-pic",
     };
 
-    // ---------------------------------------------------------
-    // 0. [ADJUST] NBSP (\xC2\xA0) 除去ステップ
-    // ---------------------------------------------------------
-    const adjust_step = b.step("adjust", "Remove non-breaking spaces from .c and .h files");
-    const adjust_cmd = b.addSystemCommand(&.{
-        "python3", "-c",
-        \\import glob
-        \\for filepath in glob.glob("**/*.h", recursive=True) + glob.glob("**/*.c", recursive=True):
-        \\    with open(filepath, "rb") as f:
-        \\        content = f.read()
-        \\    new_content = content.replace(b"\xC2\xA0", b" ")
-        \\    if content != new_content:
-        \\        with open(filepath, "wb") as f:
-        \\            f.write(new_content)
-        \\        print(f"  Fixed: {filepath}")
-    });
-    adjust_step.dependOn(&adjust_cmd.step);
-
-    // ---------------------------------------------------------
-    // 1. [1/3] ドライバ群のビルド (.c -> .elf -> .raw -> .nov)
-    // ---------------------------------------------------------
     const drivers_step = b.step("drivers", "Build all .nov driver packages");
 
     for (drivers) |drv| {
@@ -100,31 +80,26 @@ pub fn build(b: *std.Build) void {
         const drv_elf = b.addExecutable(.{
             .name = b.fmt("{s}.elf", .{drv.name}),
             .root_module = drv_mod,
+            .linkage = .static,
         });
         drv_elf.bundle_compiler_rt = false;
         drv_elf.setLinkerScript(b.path("amd64/nov_driver.ld"));
-        drv_elf.pie = true;
+        drv_elf.pie = false;
 
-        // objcopy -O binary で .raw 生成
         const drv_raw = drv_elf.addObjCopy(.{
             .format = .binary,
         });
 
-        // python3 script/pack_nov.py <elf> <raw> <out.nov> <symbol>
         const pack_cmd = b.addSystemCommand(&.{ "python3", "script/pack_nov.py" });
         pack_cmd.addArtifactArg(drv_elf);
         pack_cmd.addFileArg(drv_raw.getOutput());
         const nov_out = pack_cmd.addOutputFileArg(b.fmt("{s}.nov", .{drv.name}));
         pack_cmd.addArg(drv.entry_symbol);
 
-        // zig-out/nov/<name>.nov に出力
         const install_nov = b.addInstallFile(nov_out, b.fmt("nov/{s}.nov", .{drv.name}));
         drivers_step.dependOn(&install_nov.step);
     }
 
-    // ---------------------------------------------------------
-    // 2. [2/3 & 3/3] ブートローダ・コア・ペイロードのビルド＆リンク
-    // ---------------------------------------------------------
     const boot_mod = b.createModule(.{
         .target = target,
         .optimize = optimize,
@@ -132,11 +107,9 @@ pub fn build(b: *std.Build) void {
     boot_mod.addIncludePath(b.path("header"));
     boot_mod.addIncludePath(b.path("amd64"));
 
-    // アセンブリファイル
     boot_mod.addAssemblyFile(b.path("amd64/boot_entry.s"));
     boot_mod.addAssemblyFile(b.path("amd64/nov_trampoline.s"));
 
-    // Cソースファイル
     boot_mod.addCSourceFiles(.{
         .files = &.{
             "amd64/mmu.c",
@@ -151,17 +124,16 @@ pub fn build(b: *std.Build) void {
     const boot_elf = b.addExecutable(.{
         .name = "nov_boot.elf",
         .root_module = boot_mod,
+        .linkage = .static,
     });
     boot_elf.bundle_compiler_rt = false;
     boot_elf.setLinkerScript(b.path("amd64/linker.ld"));
+    boot_elf.pie = false;
     boot_elf.step.dependOn(drivers_step);
 
     const install_boot = b.addInstallArtifact(boot_elf, .{});
     b.getInstallStep().dependOn(&install_boot.step);
 
-    // ---------------------------------------------------------
-    // 3. [RUN] elf32-i386 変換 & QEMU 実行 (`zig build run`)
-    // ---------------------------------------------------------
     const objcopy_32 = b.addSystemCommand(&.{ "objcopy", "-O", "elf32-i386" });
     objcopy_32.addArtifactArg(boot_elf);
     const boot32_out = objcopy_32.addOutputFileArg("nov_boot32.elf");

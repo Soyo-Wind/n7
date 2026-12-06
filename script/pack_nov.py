@@ -18,15 +18,22 @@ for line in nm_out.splitlines():
         entry_file_offset = int(parts[0], 16)
         break
 
-if entry_file_offset is None or entry_file_offset < 64:
-    raise RuntimeError(f"Entry symbol {entry_symbol!r} not found or invalid offset")
+if entry_file_offset is None:
+    raise RuntimeError(f"Entry symbol {entry_symbol!r} not found")
+
+readelf_out = subprocess.check_output(["readelf", "-l", elf_path], text=True)
+# nov_driver.ld places the header at address 0 and code at address 0x40.
+# The ELF LOAD segment and raw binary both use the same file-offset layout.
+entry_file_offset = entry_file_offset & 0xffffffffffffffff
 
 with open(bin_path, "rb") as f:
     data = bytearray(f.read())
 
 code_size = len(data) - 64
 rx_offset = entry_file_offset - 64
-if code_size <= 0 or rx_offset >= code_size:
+if len(data) < 64:
+    raise RuntimeError("Raw driver is shorter than the 64-byte NOV header")
+if code_size <= 0 or rx_offset < 0 or rx_offset >= code_size:
     raise RuntimeError(f"Invalid code size/entry offset: {code_size}/{rx_offset}")
 
 # nov_drv_header_t code_size and rx_offset fields.
