@@ -23,13 +23,14 @@ const drivers = [_]DriverDef{
 };
 
 pub fn build(b: *std.Build) void {
-    // ターゲット: x86_64 freestanding (RED_ZONEやSIMD命令の意図しない使用を防止)
-    var disabled_features = std.Target.x86.FeatureSet.empty;
-    disabled_features.addFeature(@intFromEnum(std.Target.x86.Feature.mmx));
-    disabled_features.addFeature(@intFromEnum(std.Target.x86.Feature.sse));
-    disabled_features.addFeature(@intFromEnum(std.Target.x86.Feature.sse2));
-    disabled_features.addFeature(@intFromEnum(std.Target.x86.Feature.avx));
-    disabled_features.addFeature(@intFromEnum(std.Target.x86.Feature.avx2));
+        // ターゲット: x86_64 freestanding (RED_ZONEやSIMD命令の意図しない使用を防止)
+    const disabled_features = std.Target.x86.featureSet(&.{
+        .mmx,
+        .sse,
+        .sse2,
+        .avx,
+        .avx2,
+    });
 
     const target = b.resolveTargetQuery(.{
         .cpu_arch = .x86_64,
