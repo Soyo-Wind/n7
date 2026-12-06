@@ -1,6 +1,7 @@
 #include <stdint.h>
 #include "nov_abi.h"
 #include "nov_power.h"
+#include "nov_driver_fmt.h"
 #include "io.h"
 
 #define QEMU_DEBUG_EXIT_PORT 0xF4
@@ -13,27 +14,24 @@ static inline void cpu_halt_forever(void) {
 }
 
 static void power_off(void) {
-    /* ACPI PM1a control: SLP_EN | SLP_TYP(S5), QEMU/PC-compatible fallback. */
-    arch_port_out8(0x604, 0x00);
+    /* QEMU ACPI S5 shutdown (0x604, i440fx). */
     __asm__ volatile("outw %0, %1" : : "a"((uint16_t)0x2000), "Nd"((uint16_t)0x604));
 
-    /* Bochs/QEMU legacy shutdown port, used if ACPI did not stop the VM. */
+    /* Bochs/QEMU legacy shutdown fallback. */
     __asm__ volatile("outw %0, %1" : : "a"((uint16_t)0x2000), "Nd"((uint16_t)0xB004));
 
-    /* Test harness fallback: isa-debug-exit makes QEMU exit instead of timing out. */
+    /* isa-debug-exit: clean GitHub Actions completion. */
     __asm__ volatile("outl %0, %1" : : "a"((uint32_t)0x10), "Nd"((uint16_t)QEMU_DEBUG_EXIT_PORT));
     cpu_halt_forever();
 }
 
 static void reboot(void) {
-    /* Reset via the common PCI 0xCF9 reset-control register. */
     arch_port_out8(0xCF9, 0x02);
     for (volatile unsigned i = 0; i < 10000; ++i) {
         __asm__ volatile("pause");
     }
     arch_port_out8(0xCF9, 0x06);
 
-    /* Legacy 8042 reset fallback. */
     arch_port_out8(0x64, 0xFE);
     cpu_halt_forever();
 }
