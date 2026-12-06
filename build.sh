@@ -71,7 +71,7 @@ build() {
         "${BUILD_DIR}/payload.o" \
         -o "${BUILD_DIR}/nov_boot.elf"
 
-    echo "[OK] Build complete: ${BUILD_DIR}/nov_boot.elf ($(ls -lh "${BUILD_DIR}/nov_boot.elf"))"
+    echo "[OK] Build complete: ${BUILD_DIR}/nov_boot.elf ($(ls -h "${BUILD_DIR}/nov_boot.elf"))"
 }
 
 run() {
