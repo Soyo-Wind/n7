@@ -87,7 +87,7 @@ build() {
         "${BUILD_DIR}/console.o" \
         "${BUILD_DIR}/nov_load.o" \
         "${BUILD_DIR}/payload.o" \
-        "${BUILD_DIR}/boot.o"
+        "${BUILD_DIR}/boot.o" \
         -o "${BUILD_DIR}/nov_boot.elf"
 
     echo "[OK] Build complete: ${BUILD_DIR}/nov_boot.elf($(ls -lh ${BUILD_DIR}/nov_boot.elf))"
