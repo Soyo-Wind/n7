@@ -77,7 +77,7 @@ build() {
     "${CC}" "${CFLAGS_BOOT[@]}" -c "${ARCH}/console.c"    -o "${BUILD_DIR}/console.o"
     "${CC}" "${CFLAGS_BOOT[@]}" -c core/nov_load.c        -o "${BUILD_DIR}/nov_load.o"
     "${CC}" "${CFLAGS_BOOT[@]}" -c payload/main.c         -o "${BUILD_DIR}/payload.o"
-    "${CC}" "${CFLAGS_BOOT[@]}" -c payload/boot.c         -o "${BUILD_DIR}/boot.o"
+    "${CC}" "${CFLAGS_BOOT[@]}" -c amd64/boot.c           -o "${BUILD_DIR}/boot.o"
 
     echo "[3/3] Linking final image: ${BUILD_DIR}/nov_boot.elf"
     "${LD}" -T amd64/linker.ld -nostdlib \
