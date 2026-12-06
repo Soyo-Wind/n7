@@ -3,10 +3,9 @@ name: Run test
 on:
   push:
     branches:
-      - dev
+      - root
   pull_request:
     branches:
-      - root
       - dev
 
 jobs:
