@@ -101,6 +101,7 @@ pub fn build(b: *std.Build) void {
             .name = b.fmt("{s}.elf", .{drv.name}),
             .root_module = drv_mod,
         });
+        drv_elf.bundle_compiler_rt = false;
         drv_elf.setLinkerScript(b.path("amd64/nov_driver.ld"));
         drv_elf.pie = true;
 
@@ -151,6 +152,7 @@ pub fn build(b: *std.Build) void {
         .name = "nov_boot.elf",
         .root_module = boot_mod,
     });
+    drv_elf.bundle_compiler_rt = false;
     boot_elf.setLinkerScript(b.path("amd64/linker.ld"));
     boot_elf.step.dependOn(drivers_step);
 
