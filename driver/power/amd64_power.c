@@ -24,6 +24,7 @@ __attribute__((noreturn)) static void power_off(void) {
     /* isa-debug-exit: clean GitHub Actions completion. */
     __asm__ volatile("outl %0, %1" : : "a"((uint32_t)0x10), "Nd"((uint16_t)EXIT_PORT));
     cpu_halt_forever();
+    __builtin_unreachable();
 }
 
 __attribute__((noreturn)) static void reboot(void) {
@@ -35,6 +36,7 @@ __attribute__((noreturn)) static void reboot(void) {
 
     arch_port_out8(0x64, 0xFE);
     cpu_halt_forever();
+    __builtin_unreachable();
 }
 
 __attribute__((section(".text.rx_entry"), used))
