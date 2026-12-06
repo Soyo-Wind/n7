@@ -18,12 +18,10 @@ const drivers = [_]DriverDef{
         .src = "driver/power/amd64_power.c",
         .entry_symbol = "nov_power_control",
     },
-    // 次のTSCドライバはこんな感じで追加できます:
-    // .{ .name = "tsc", .src = "driver/timer/tsc.c", .entry_symbol = "nov_tsc_init" },
 };
 
 pub fn build(b: *std.Build) void {
-        // ターゲット: x86_64 freestanding (RED_ZONEやSIMD命令の意図しない使用を防止)
+    // ターゲット: x86_64 freestanding (RED_ZONEやSIMD命令の意図しない使用を防止)
     const disabled_features = std.Target.x86.featureSet(&.{
         .mmx,
         .sse,
@@ -39,7 +37,6 @@ pub fn build(b: *std.Build) void {
         .cpu_features_sub = disabled_features,
     });
 
-    // デフォルトで -O2 相当 (ReleaseFast または ReleaseSmall を指定可能に)
     const optimize = b.standardOptimizeOption(.{
         .preferred_optimize_mode = .ReleaseFast,
     });
@@ -89,19 +86,23 @@ pub fn build(b: *std.Build) void {
     const drivers_step = b.step("drivers", "Build all .nov driver packages");
 
     for (drivers) |drv| {
-        const drv_elf = b.addExecutable(.{
-            .name = b.fmt("{s}.elf", .{drv.name}),
+        const drv_mod = b.createModule(.{
             .target = target,
             .optimize = optimize,
         });
-        drv_elf.addIncludePath(b.path("header"));
-        drv_elf.addIncludePath(b.path("amd64"));
-        drv_elf.addCSourceFile(.{
+        drv_mod.addIncludePath(b.path("header"));
+        drv_mod.addIncludePath(b.path("amd64"));
+        drv_mod.addCSourceFile(.{
             .file = b.path(drv.src),
             .flags = &drv_flags,
         });
+
+        const drv_elf = b.addExecutable(.{
+            .name = b.fmt("{s}.elf", .{drv.name}),
+            .root_module = drv_mod,
+        });
         drv_elf.setLinkerScript(b.path("amd64/nov_driver.ld"));
-        drv_elf.pie = true; // -fPIC と整合させる
+        drv_elf.pie = true;
 
         // objcopy -O binary で .raw 生成
         const drv_raw = drv_elf.addObjCopy(.{
@@ -123,20 +124,19 @@ pub fn build(b: *std.Build) void {
     // ---------------------------------------------------------
     // 2. [2/3 & 3/3] ブートローダ・コア・ペイロードのビルド＆リンク
     // ---------------------------------------------------------
-    const boot_elf = b.addExecutable(.{
-        .name = "nov_boot.elf",
+    const boot_mod = b.createModule(.{
         .target = target,
         .optimize = optimize,
     });
-    boot_elf.addIncludePath(b.path("header"));
-    boot_elf.addIncludePath(b.path("amd64"));
+    boot_mod.addIncludePath(b.path("header"));
+    boot_mod.addIncludePath(b.path("amd64"));
 
     // アセンブリファイル
-    boot_elf.addAssemblyFile(b.path("amd64/boot_entry.s"));
-    boot_elf.addAssemblyFile(b.path("amd64/nov_trampoline.s"));
+    boot_mod.addAssemblyFile(b.path("amd64/boot_entry.s"));
+    boot_mod.addAssemblyFile(b.path("amd64/nov_trampoline.s"));
 
     // Cソースファイル
-    boot_elf.addCSourceFiles(.{
+    boot_mod.addCSourceFiles(.{
         .files = &.{
             "amd64/mmu.c",
             "amd64/console.c",
@@ -147,8 +147,12 @@ pub fn build(b: *std.Build) void {
         .flags = &boot_flags,
     });
 
+    const boot_elf = b.addExecutable(.{
+        .name = "nov_boot.elf",
+        .root_module = boot_mod,
+    });
     boot_elf.setLinkerScript(b.path("amd64/linker.ld"));
-    boot_elf.step.dependOn(drivers_step); // ドライバ生成後にリンク
+    boot_elf.step.dependOn(drivers_step);
 
     const install_boot = b.addInstallArtifact(boot_elf, .{});
     b.getInstallStep().dependOn(&install_boot.step);
@@ -156,12 +160,10 @@ pub fn build(b: *std.Build) void {
     // ---------------------------------------------------------
     // 3. [RUN] elf32-i386 変換 & QEMU 実行 (`zig build run`)
     // ---------------------------------------------------------
-    // Zig標準のobjcopyはelf32変換を持たないため、システムのobjcopyを呼び出す
     const objcopy_32 = b.addSystemCommand(&.{ "objcopy", "-O", "elf32-i386" });
     objcopy_32.addArtifactArg(boot_elf);
     const boot32_out = objcopy_32.addOutputFileArg("nov_boot32.elf");
 
-    // QEMU実行ラッパー（終了コード 0 または 33 を成功扱いとする）
     const run_qemu = b.addSystemCommand(&.{
         "python3", "-c",
         \\import subprocess, sys
