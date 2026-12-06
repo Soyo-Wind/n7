@@ -80,16 +80,19 @@ typedef struct {
     uintptr_t limit;
 } bump_alloc_t;
 
-static uintptr_t alloc_pages(bump_alloc_t *alloc, size_t bytes, uint32_t perm) {
-    if ((perm & (NOV_PERM_W | NOV_PERM_X)) == (NOV_PERM_W | NOV_PERM_X)) {
+/* header/plat.h 側も戻り値を bool に変更しておくとエラー検知が確実になります */
+// extern bool plat_map_pages(uintptr_t addr, size_t size, uint32_t perm_flags);
+
+static uintptr_t alloc_pages(bump_alloc_t *alloc, size_t bytes, uint32_t final_perm) {
+    if ((final_perm & (NOV_PERM_W | NOV_PERM_X)) == (NOV_PERM_W | NOV_PERM_X)) {
         LOG_ERR("alloc_pages: W^X violation rejected");
-        return 0; // W^X 違反拒否
+        return 0;
     }
 
     uintptr_t start = align_up(alloc->cursor, NOV_PAGE_SIZE);
     size_t mapped_size = (size_t)align_up(bytes, NOV_PAGE_SIZE);
     if (start + mapped_size > alloc->limit) {
-        serial_puts("[NOV:ERR]   alloc_pages: Out of memory (req=");
+        serial_puts("[NOV:ERR] alloc_pages: Out of memory (req=");
         serial_put_hex(mapped_size);
         serial_puts(", limit=");
         serial_put_hex(alloc->limit);
@@ -97,9 +100,16 @@ static uintptr_t alloc_pages(bump_alloc_t *alloc, size_t bytes, uint32_t perm) {
         return 0;
     }
 
-    plat_map_pages(start, mapped_size, NOV_PERM_R | NOV_PERM_W);
+    /* ゼロクリアを行うため、初期状態は必ず RW (NX有効) でマップ */
+    if (!plat_map_pages(start, mapped_size, NOV_PERM_R | NOV_PERM_W)) {
+        LOG_ERR("alloc_pages: Failed to map initial RW pages");
+        return 0;
+    }
     plat_memset((void *)start, 0, mapped_size);
 
+    /* 実行専用(RX)や読み取り専用(R)が要求された場合でも、
+     * 呼び出し元がデータを書き込む必要があるため、ここでは RW のまま返し、
+     * 書き込み完了後に呼び出し元で final_perm を適用する */
     alloc->cursor = start + mapped_size;
     return start;
 }
@@ -165,17 +175,27 @@ static bool load_single_driver(
         verified_tier = NOV_TIER_NTESTED;
     }
 
+    /* 1. ステージング用に RW でページを確保 */
     uintptr_t code_base = alloc_pages(alloc, hdr->code_size, NOV_PERM_R | NOV_PERM_X);
     if (code_base == 0) {
-        serial_puts("[NOV:ERR]   Driver '");
+        serial_puts("[NOV:ERR] Driver '");
         serial_puts(hdr->name);
         serial_puts("': Failed to allocate code pages\n");
         return false;
     }
 
+    /* 2. ドライババイナリのコード本体をコピー */
     const uint8_t *code_src = (const uint8_t *)file_buf + sizeof(nov_drv_header_t);
     plat_memcpy((void *)code_base, code_src, hdr->code_size);
-    plat_map_pages(code_base, align_up(hdr->code_size, NOV_PAGE_SIZE), NOV_PERM_R | NOV_PERM_X);
+
+    /* 3. コピー完了後、書き込み権限(W)を剥奪し実行権限(X)を付与して W^X を確定 */
+    size_t code_mapped_size = (size_t)align_up(hdr->code_size, NOV_PAGE_SIZE);
+    if (!plat_map_pages(code_base, code_mapped_size, NOV_PERM_R | NOV_PERM_X)) {
+        serial_puts("[NOV:ERR] Driver '");
+        serial_puts(hdr->name);
+        serial_puts("': Failed to seal RX code pages\n");
+        return false;
+    }
 
     size_t mmio_size = 0;
     uintptr_t mmio_base = plat_assign_mmio(hdr->device_uid, &mmio_size);

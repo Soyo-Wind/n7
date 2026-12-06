@@ -15,6 +15,6 @@ static inline void arch_memory_barrier(void) {
     __asm__ volatile("" ::: "memory");
 }
 
-static inline void arch_halt_forever(void) {
+__attribute__((noreturn)) static inline void arch_halt_forever(void) {
     while(1) __asm__ volatile("hlt");
 }
