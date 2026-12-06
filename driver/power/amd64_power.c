@@ -4,7 +4,8 @@
 #include "nov_driver_fmt.h"
 #include "io.h"
 
-#define QEMU_DEBUG_EXIT_PORT 0xF4
+// QEMU
+#define EXIT_PORT 0xF4
 
 static inline void cpu_halt_forever(void) {
     __asm__ volatile("cli");
@@ -21,7 +22,7 @@ __attribute__((noreturn)) static void power_off(void) {
     __asm__ volatile("outw %0, %1" : : "a"((uint16_t)0x2000), "Nd"((uint16_t)0xB004));
 
     /* isa-debug-exit: clean GitHub Actions completion. */
-    __asm__ volatile("outl %0, %1" : : "a"((uint32_t)0x10), "Nd"((uint16_t)QEMU_DEBUG_EXIT_PORT));
+    __asm__ volatile("outl %0, %1" : : "a"((uint32_t)0x10), "Nd"((uint16_t)EXIT_PORT));
     cpu_halt_forever();
 }
 
