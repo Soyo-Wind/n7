@@ -7,6 +7,8 @@ if len(sys.argv) != 4:
 
 elf_path, bin_path, out_path = sys.argv[1], sys.argv[2], sys.argv[3]
 
+print(f"[PACK] Packing {elf_path}")
+
 # nm から rx エントリシンボル (nov_serial_write) のオフセットを取得
 nm_out = subprocess.check_output(["nm", "-n", elf_path], text=True)
 rx_file_offset = None
@@ -31,4 +33,4 @@ struct.pack_into("<II", data, 20, code_size, rx_offset)
 with open(out_path, "wb") as f:
     f.write(data)
 
-print(f"[OK] Packed {out_path}: code_size={code_size} bytes, rx_offset=0x{rx_offset:x}")
+print(f"[PACK] Packed {out_path}: code_size={code_size} bytes, rx_offset=0x{rx_offset:x}")
