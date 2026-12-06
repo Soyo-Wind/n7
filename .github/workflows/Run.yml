@@ -22,6 +22,4 @@ jobs:
           sudo apt-get install  --no-install-recommends -y qemu-system-x86
 
       - name: Build and run
-        run: |
-          chmod +x build.sh
-          ./build.sh run
+        run: zig build
