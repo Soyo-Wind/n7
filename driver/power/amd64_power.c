@@ -13,7 +13,7 @@ static inline void cpu_halt_forever(void) {
     }
 }
 
-static void power_off(void) {
+__attribute__((noreturn)) static void power_off(void) {
     /* QEMU ACPI S5 shutdown (0x604, i440fx). */
     __asm__ volatile("outw %0, %1" : : "a"((uint16_t)0x2000), "Nd"((uint16_t)0x604));
 
@@ -25,7 +25,7 @@ static void power_off(void) {
     cpu_halt_forever();
 }
 
-static void reboot(void) {
+__attribute__((noreturn)) static void reboot(void) {
     arch_port_out8(0xCF9, 0x02);
     for (volatile unsigned i = 0; i < 10000; ++i) {
         __asm__ volatile("pause");
