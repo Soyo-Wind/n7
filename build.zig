@@ -106,7 +106,7 @@ pub fn build(b: *std.Build) void {
 
         // objcopy -O binary で .raw 生成
         const drv_raw = drv_elf.addObjCopy(.{
-            .format = .bin,
+            .format = .binary,
         });
 
         // python3 script/pack_nov.py <elf> <raw> <out.nov> <symbol>
