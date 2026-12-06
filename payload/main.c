@@ -36,5 +36,5 @@ void kernel_main(uintptr_t nov_mem_end, const nov_table_t *nov) {
         arch_halt_forever();
     }
 
-    arch_halt_forever();
+    return;
 }
