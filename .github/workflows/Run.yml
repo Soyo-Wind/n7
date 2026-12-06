@@ -17,7 +17,7 @@ jobs:
       - name: Install tools
         run: |
           sudo apt-get update
-          sudo apt-get install  --no-install-recommends -y qemu-system-x86 clang
+          sudo apt-get install  --no-install-recommends -y qemu-system-x86 clang lld
 
       - name: Build and run
         run: chmod +x build.sh && ./build.sh run
