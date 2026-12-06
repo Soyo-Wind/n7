@@ -35,4 +35,5 @@ n7(Nov) - unstable
 |システムの一体感|高|高|高|低|ペイロードに依存|
 |少コア時のコンテキストスイッチの重量|微軽|重|軽|重|ペイロードに依存|
 
-Licensed under the Boost Software License 1.0
+5.まだやってないこと。
+JIIの実装
