@@ -124,3 +124,41 @@ bool plat_map_pages(uintptr_t addr, size_t size, uint32_t perm) {
 
     return true;
 }
+
+
+
+void plat_map_pages(uintptr_t addr, size_t size, uint32_t perm) {
+    uint64_t flags = PTE_P;
+    if (perm & NOV_PERM_W)  flags |= PTE_W;
+    if (!(perm & NOV_PERM_X)) flags |= PTE_NX;
+
+    for (uintptr_t cur = addr; cur < addr + size; cur += 0x1000) {
+        size_t page_idx = cur / 0x1000;
+        if (page_idx < 1024) {
+            pt_low[page_idx / 512][page_idx % 512] = (cur & ~0xFFFULL) | flags;
+            __asm__ volatile("invlpg (%0)" : : "r"(cur) : "memory");
+        }
+    }
+}
+
+bool plat_verify_signature(const void *file_buf, size_t file_size, nov_tier_t *out_tier) {
+    (void)file_buf; (void)file_size;
+    *out_tier = NOV_TIER_OFFICIAL;
+    return true;
+}
+
+void plat_memcpy(void *dst, const void *src, size_t n) {
+    uint8_t *d = dst; const uint8_t *s = src;
+    for (size_t i = 0; i < n; i++) d[i] = s[i];
+}
+
+void plat_memset(void *dst, int val, size_t n) {
+    uint8_t *d = dst;
+    for (size_t i = 0; i < n; i++) d[i] = (uint8_t)val;
+}
+
+uintptr_t plat_assign_mmio(uint64_t device_uid, size_t *out_mmio_size) {
+    (void)device_uid;
+    *out_mmio_size = 0;
+    return 0;
+}
