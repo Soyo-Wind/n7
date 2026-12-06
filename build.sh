@@ -1,49 +1,30 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# --- ツールチェーン・環境変数（必要に応じて環境変数で上書き可能） ---
 CC="${CC:-gcc}"
 LD="${LD:-ld}"
 OBJCOPY="${OBJCOPY:-objcopy}"
 PYTHON="${PYTHON:-python3}"
 QEMU="${QEMU:-qemu-system-x86_64}"
 ARCH="${ARCH:-amd64}"
-
 BUILD_DIR="build"
 
 CFLAGS_COMMON=(
-    -std=c99
-    -ffreestanding
-    -fno-builtin
-    -fno-stack-protector
-    -mno-red-zone
-    -fno-asynchronous-unwind-tables
-    -O2
-    -Wall
-    -Wextra
-    -Iheader
-    -march=x86-64
-    -I$ARCH
+    -std=c99 -ffreestanding -fno-builtin -fno-stack-protector
+    -mno-red-zone -fno-asynchronous-unwind-tables -O2 -Wall -Wextra
+    -Iheader -march=x86-64 -I"$ARCH"
 )
-
-# ドライバ専用フラグ: 完全PIC、GOT/PLT禁止
 CFLAGS_DRV=("${CFLAGS_COMMON[@]}" -fPIC -fno-plt)
-
-# ローダー・ペイロード用フラグ
 CFLAGS_BOOT=("${CFLAGS_COMMON[@]}" -mcmodel=small -fno-pic)
 
 adjust() {
     echo "[ADJUST] Removing non-breaking spaces from source files..."
     "${PYTHON}" -c '
 import glob
-
 for filepath in glob.glob("**/*.h", recursive=True) + glob.glob("**/*.c", recursive=True):
     with open(filepath, "rb") as f:
         content = f.read()
-    
-    # UTF-8のノーブレークスペース (\xC2\xA0) を通常の半角スペース (0x20) に置換
     new_content = content.replace(b"\xC2\xA0", b" ")
-    
     if content != new_content:
         with open(filepath, "wb") as f:
             f.write(new_content)
@@ -59,25 +40,25 @@ clean() {
 build() {
     mkdir -p "${BUILD_DIR}"
 
-    echo "[1/3] Building driver: serial_debug.nov"
+    echo "[1/3] Building driver images"
     "${CC}" "${CFLAGS_DRV[@]}" -c driver/debug/serial_debug.c -o "${BUILD_DIR}/serial_debug.o"
-    "${LD}" -T amd64/nov_driver.ld -nostdlib --no-dynamic-linker \
-    "${BUILD_DIR}/serial_debug.o" \
-    -o "${BUILD_DIR}/serial_debug.elf"
+    "${LD}" -T amd64/nov_driver.ld -nostdlib --no-dynamic-linker "${BUILD_DIR}/serial_debug.o" -o "${BUILD_DIR}/serial_debug.elf"
     "${OBJCOPY}" -O binary "${BUILD_DIR}/serial_debug.elf" "${BUILD_DIR}/serial_debug.raw"
-    "${PYTHON}" script/pack_nov.py \
-        "${BUILD_DIR}/serial_debug.elf" \
-        "${BUILD_DIR}/serial_debug.raw" \
-        "${BUILD_DIR}/serial_debug.nov"
+    "${PYTHON}" script/pack_nov.py "${BUILD_DIR}/serial_debug.elf" "${BUILD_DIR}/serial_debug.raw" "${BUILD_DIR}/serial_debug.nov"
 
-    echo "[2/3] Compiling loader & payload objects"
-    "${CC}" "${CFLAGS_BOOT[@]}" -c amd64/boot_entry.s     -o "${BUILD_DIR}/boot_entry.o"
+    "${CC}" "${CFLAGS_DRV[@]}" -c driver/power/amd64_power.c -o "${BUILD_DIR}/power.o"
+    "${LD}" -T amd64/nov_driver.ld -nostdlib --no-dynamic-linker "${BUILD_DIR}/power.o" -o "${BUILD_DIR}/power.elf"
+    "${OBJCOPY}" -O binary "${BUILD_DIR}/power.elf" "${BUILD_DIR}/power.raw"
+    "${PYTHON}" script/pack_nov.py "${BUILD_DIR}/power.elf" "${BUILD_DIR}/power.raw" "${BUILD_DIR}/power.nov"
+
+    echo "[2/3] Compiling loader and payload objects"
+    "${CC}" "${CFLAGS_BOOT[@]}" -c amd64/boot_entry.s -o "${BUILD_DIR}/boot_entry.o"
     "${CC}" "${CFLAGS_BOOT[@]}" -c amd64/nov_trampoline.s -o "${BUILD_DIR}/nov_trampoline.o"
-    "${CC}" "${CFLAGS_BOOT[@]}" -c amd64/mmu.c            -o "${BUILD_DIR}/mmu.o"
-    "${CC}" "${CFLAGS_BOOT[@]}" -c "${ARCH}/console.c"    -o "${BUILD_DIR}/console.o"
-    "${CC}" "${CFLAGS_BOOT[@]}" -c core/nov_load.c        -o "${BUILD_DIR}/nov_load.o"
-    "${CC}" "${CFLAGS_BOOT[@]}" -c payload/main.c         -o "${BUILD_DIR}/payload.o"
-    "${CC}" "${CFLAGS_BOOT[@]}" -c amd64/boot.c           -o "${BUILD_DIR}/boot.o"
+    "${CC}" "${CFLAGS_BOOT[@]}" -c amd64/mmu.c -o "${BUILD_DIR}/mmu.o"
+    "${CC}" "${CFLAGS_BOOT[@]}" -c "${ARCH}/console.c" -o "${BUILD_DIR}/console.o"
+    "${CC}" "${CFLAGS_BOOT[@]}" -c core/nov_load.c -o "${BUILD_DIR}/nov_load.o"
+    "${CC}" "${CFLAGS_BOOT[@]}" -c payload/main.c -o "${BUILD_DIR}/payload.o"
+    "${CC}" "${CFLAGS_BOOT[@]}" -c amd64/boot.c -o "${BUILD_DIR}/boot.o"
 
     echo "[3/3] Linking final image: ${BUILD_DIR}/nov_boot.elf"
     "${LD}" -T amd64/linker.ld -nostdlib \
@@ -86,46 +67,39 @@ build() {
         "${BUILD_DIR}/mmu.o" \
         "${BUILD_DIR}/console.o" \
         "${BUILD_DIR}/nov_load.o" \
-        "${BUILD_DIR}/payload.o" \
         "${BUILD_DIR}/boot.o" \
+        "${BUILD_DIR}/payload.o" \
         -o "${BUILD_DIR}/nov_boot.elf"
 
-    echo "[OK] Build complete: ${BUILD_DIR}/nov_boot.elf($(ls -lh ${BUILD_DIR}/nov_boot.elf))"
+    echo "[OK] Build complete: ${BUILD_DIR}/nov_boot.elf ($(ls -lh "${BUILD_DIR}/nov_boot.elf"))"
 }
 
 run() {
     build
-    echo "[RUN] Checking ${BUILD_DIR}"
-    ls ${BUILD_DIR}
-    echo "[RUN] Converse ELF-Type ${BUILD_DIR}/nov_boot.elf"
-    objcopy -O elf32-i386 ${BUILD_DIR}/nov_boot.elf ${BUILD_DIR}/nov_boot32.elf
-    echo "[DEBUG] dump ${BUILD_DIR}/nov_boot32.elf"
+    echo "[RUN] Booting QEMU; expected shutdown exits with status 0 or 33"
     set +e
-    objdump -d -M intel ${BUILD_DIR}/nov_boot32.elf | grep -C 10 "8002df:"
-    set -e
-    echo "[QEMU] Booting ${BUILD_DIR}/nov_boot32.elf..."
-    exec timeout 10s "${QEMU}" \
-        -kernel "${BUILD_DIR}/nov_boot32.elf" \
+    timeout 10s "${QEMU}" \
+        -kernel "${BUILD_DIR}/nov_boot.elf" \
         -serial stdio \
         -display none \
-#        -d int,cpu_reset \
+        -device isa-debug-exit,iobase=0xf4,iosize=0x04 \
         -no-reboot
+    status=$?
+    set -e
+
+    if [[ ${status} -eq 0 || ${status} -eq 33 ]]; then
+        echo "[OK] Guest powered off (QEMU exit status ${status})"
+        return 0
+    fi
+    echo "[ERROR] QEMU exited with status ${status}" >&2
+    return "${status}"
 }
 
 adjust
 
 case "${1:-build}" in
-    build)
-        build
-        ;;
-    run)
-        run
-        ;;
-    clean)
-        clean
-        ;;
-    *)
-        echo "Usage: $0 [build|run|clean]" >&2
-        exit 1
-        ;;
+    build) build ;;
+    run) run ;;
+    clean) clean ;;
+    *) echo "Usage: $0 [build|run|clean]" >&2; exit 1 ;;
 esac

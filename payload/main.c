@@ -2,13 +2,8 @@
 #include <stddef.h>
 #include "nov_abi.h"
 #include "nov_debug.h"
+#include "nov_power.h"
 #include "cpu.h"
-
-typedef nov_debug_result_t (*nov_serial_write_fn)(
-    void *raw_ctx,
-    const char *buf,
-    size_t len
-);
 
 void kernel_main(uintptr_t nov_mem_end, const nov_table_t *nov) {
     (void)nov_mem_end;
@@ -17,23 +12,22 @@ void kernel_main(uintptr_t nov_mem_end, const nov_table_t *nov) {
         arch_halt_forever();
     }
 
-    /* debugデバイスが登録されているか確認 */
-    if (!nov->debug || !nov->debug[0].raw || !nov->debug[0].raw->rx) {
+    /* Emit a final serial line when the debug driver is available. */
+    if (nov->debug && nov->debug[0].raw && nov->debug[0].raw->rx) {
+        typedef nov_debug_result_t (*nov_serial_write_fn)(void *, const char *, size_t);
+        serial_ctx_t serial = {0};
+        static const char message[] = "NOV payload: shutting down\n";
+        nov_serial_write_fn write = (nov_serial_write_fn)nov->debug[0].raw->rx;
+        (void)write(&serial, message, sizeof(message) - 1);
+    }
+
+    if (!nov->power || !nov->power[0].raw || !nov->power[0].raw->rx) {
         arch_halt_forever();
     }
 
-    /* 0初期化すると、ドライバーがCOM1 (0x3F8) を使います */
-    serial_ctx_t ctx = {0};
-    static const char message[] = "Hello from NOV payload!\n";
+    nov_power_control_fn power = (nov_power_control_fn)nov->power[0].raw->rx;
+    (void)power(NULL, NOV_POWER_SHUTDOWN);
 
-    nov_serial_write_fn write =
-        (nov_serial_write_fn)nov->debug[0].raw->rx;
-
-    nov_debug_result_t result =
-        write(&ctx, message, sizeof(message) - 1);
-
-    if (result.status != NOV_OK) {
-        arch_halt_forever();
-    }
+    /* Power operations should not return; stay halted if a platform ignores them. */
     arch_halt_forever();
 }
