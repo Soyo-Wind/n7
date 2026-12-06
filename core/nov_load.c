@@ -358,7 +358,4 @@ _Noreturn void nov_boot_and_jump(
         payload_entry,
         stack_top
     );
-
-    serial_puts("payload was downed.");
-    arch_halt_forever();
 }
