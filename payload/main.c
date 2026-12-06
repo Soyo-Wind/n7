@@ -35,6 +35,4 @@ void kernel_main(uintptr_t nov_mem_end, const nov_table_t *nov) {
     if (result.status != NOV_OK) {
         arch_halt_forever();
     }
-
-    return;
 }
