@@ -25,7 +25,7 @@ static void uart_putc(uint16_t port, uint8_t ch) {
 }
 
 __attribute__((section(".text.rx_entry"), used))
-ov_debug_result_t nov_serial_write(void *raw_ctx, const char *buf, size_t len) {
+nov_debug_result_t nov_serial_write(void *raw_ctx, const char *buf, size_t len) {
     uint64_t start_cycles = arch_read_cycles();
     nov_debug_result_t res;
 
