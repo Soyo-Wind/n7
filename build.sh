@@ -14,8 +14,8 @@ TARGET="x86_64-none-elf"
 
 CFLAGS_COMMON=(
     --target="${TARGET}"
-    -std=c99 -ffreestanding -fno-builtin -fno-stack-protector
-    -mno-red-zone -fno-asynchronous-unwind-tables -O2 -Wall -Wextra
+    -std=c99 -fno-builtin -fno-stack-protector -Os
+    -fno-asynchronous-unwind-tables -Wall -Wextra
     -Iheader -march=x86-64 -I"$ARCH"
 )
 CFLAGS_DRV=("${CFLAGS_COMMON[@]}" -fPIC -fno-plt)
