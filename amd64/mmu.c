@@ -41,9 +41,13 @@ void plat_init_mmu(void) {
         pt_low[i / 512][i % 512] = (i * 0x1000ULL) | PTE_P | PTE_W | PTE_NX;
     }
 
-    /* 4MB 以降 (4MB 〜 1GB) は初期状態では 2MB ページ (RW + NX) でマップ */
+    /* 4MB 以降は2MB単位。カーネルローダー(8MB)とペイロード(16MB)は実行可能にする。 */
     for (size_t i = 2; i < 512; i++) {
-        pd[i] = (i * 0x200000ULL) | PTE_P | PTE_W | PTE_PS | PTE_NX;
+        uint64_t flags = PTE_P | PTE_W | PTE_PS;
+        if (i != 4 && i != 8) {
+            flags |= PTE_NX;
+        }
+        pd[i] = (i * 0x200000ULL) | flags;
     }
 
     __asm__ volatile("mov %0, %%cr3" : : "r"(pml4) : "memory");
@@ -74,7 +78,7 @@ static uint64_t *get_or_split_pte(uintptr_t vaddr) {
 
     /* 2MB ページのままなら、プールから 1 面確保して 512 個の 4KB エントリに分割 */
     if (pt_pool_used >= MAX_DYNAMIC_PTS) {
-        return NULL; /* プール枯渇 */
+        return NULL;
     }
 
     uint64_t *new_pt = pt_pool[pt_pool_used++];
@@ -97,7 +101,7 @@ static uint64_t *get_or_split_pte(uintptr_t vaddr) {
 }
 
 bool plat_map_pages(uintptr_t addr, size_t size, uint32_t perm) {
-    /* W^X 違反の最終防衛線 */
+    /* W^X 違反��最終防衛線 */
     if ((perm & (NOV_PERM_W | NOV_PERM_X)) == (NOV_PERM_W | NOV_PERM_X)) {
         return false;
     }
