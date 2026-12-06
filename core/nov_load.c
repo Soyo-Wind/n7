@@ -175,17 +175,27 @@ static bool load_single_driver(
         verified_tier = NOV_TIER_NTESTED;
     }
 
+    /* 1. ステージング用に RW でページを確保 */
     uintptr_t code_base = alloc_pages(alloc, hdr->code_size, NOV_PERM_R | NOV_PERM_X);
     if (code_base == 0) {
-        serial_puts("[NOV:ERR]   Driver '");
+        serial_puts("[NOV:ERR] Driver '");
         serial_puts(hdr->name);
         serial_puts("': Failed to allocate code pages\n");
         return false;
     }
 
+    /* 2. ドライババイナリのコード本体をコピー */
     const uint8_t *code_src = (const uint8_t *)file_buf + sizeof(nov_drv_header_t);
     plat_memcpy((void *)code_base, code_src, hdr->code_size);
-    plat_map_pages(code_base, align_up(hdr->code_size, NOV_PAGE_SIZE), NOV_PERM_R | NOV_PERM_X);
+
+    /* 3. コピー完了後、書き込み権限(W)を剥奪し実行権限(X)を付与して W^X を確定 */
+    size_t code_mapped_size = (size_t)align_up(hdr->code_size, NOV_PAGE_SIZE);
+    if (!plat_map_pages(code_base, code_mapped_size, NOV_PERM_R | NOV_PERM_X)) {
+        serial_puts("[NOV:ERR] Driver '");
+        serial_puts(hdr->name);
+        serial_puts("': Failed to seal RX code pages\n");
+        return false;
+    }
 
     size_t mmio_size = 0;
     uintptr_t mmio_base = plat_assign_mmio(hdr->device_uid, &mmio_size);
