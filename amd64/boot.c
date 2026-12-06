@@ -1,3 +1,6 @@
+#include <stdint.h>
+#include <stddef.h>
+
 void amd64_boot_start(void) {
     extern void plat_init_mmu(void);
     extern void nov_boot_and_jump(uintptr_t, uintptr_t, const void *, size_t, uintptr_t);
