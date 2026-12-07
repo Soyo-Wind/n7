@@ -53,15 +53,18 @@ build() {
     mkdir -p "${BUILD_DIR}"
 
     echo "[1/3] Building driver images"
-    "${CC}" "${CFLAGS_DRV[@]}" -c driver/debug/serial_debug.c -o "${BUILD_DIR}/serial_debug.o"
-    "${LD}" -e 0 -T amd64/nov_driver.ld -nostdlib --no-dynamic-linker "${BUILD_DIR}/serial_debug.o" -o "${BUILD_DIR}/serial_debug.elf"
-    "${OBJCOPY}" -O binary "${BUILD_DIR}/serial_debug.elf" "${BUILD_DIR}/serial_debug.raw"
-    "${PYTHON}" script/pack_nov.py "${BUILD_DIR}/serial_debug.elf" "${BUILD_DIR}/serial_debug.raw" "${BUILD_DIR}/serial_debug.nov" nov_serial_write
-
-    "${CC}" "${CFLAGS_DRV[@]}" -c driver/power/amd64_power.c -o "${BUILD_DIR}/power.o"
-    "${LD}" -e 0 -T amd64/nov_driver.ld -nostdlib --no-dynamic-linker "${BUILD_DIR}/power.o" -o "${BUILD_DIR}/power.elf"
-    "${OBJCOPY}" -O binary "${BUILD_DIR}/power.elf" "${BUILD_DIR}/power.raw"
-    "${PYTHON}" script/pack_nov.py "${BUILD_DIR}/power.elf" "${BUILD_DIR}/power.raw" "${BUILD_DIR}/power.nov" nov_power_control
+    for col in $(cat drvlist); do
+        type=$(echo ${col} | cut -d ':' -f 1)
+        place=driver/$(echo ${col} | cut -d ':' -f 2)
+        label=$(echo ${col} | cut -d ':' -f 3)
+        tag=$(echo ${col} | cut -d ':' -f 4)
+        if [ $type = 'c' ]; then
+            "${CC}" "${CFLAGS_DRV[@]}" -c ${place} -o "${BUILD_DIR}/${label}.o"
+        fi
+        "${LD}" -e 0 -T amd64/nov_driver.ld -nostdlib --no-dynamic-linker "${BUILD_DIR}/${label}.o" -o "${BUILD_DIR}/${label}.elf"
+        "${OBJCOPY}" -O binary "${BUILD_DIR}/${label}.elf" "${BUILD_DIR}/${label}.raw"
+        "${PYTHON}" script/pack_nov.py "${BUILD_DIR}/${label}.elf" "${BUILD_DIR}/${label}.raw" "${BUILD_DIR}/${label}.nov" ${tag}
+    done
 
     echo "[2/3] Compiling loader and payload objects"
     "${CC}" "${ASFLAGS_BOOT[@]}" -c amd64/boot_entry.s -o "${BUILD_DIR}/boot_entry.o"
