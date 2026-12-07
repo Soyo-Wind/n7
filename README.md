@@ -1,3 +1,5 @@
+[![Run test](https://github.com/Soyo-Wind/n7/actions/workflows/Run.yml/badge.svg?event=pull_request)](https://github.com/Soyo-Wind/n7/actions/workflows/Run.yml)
+
 n7(Nov) - unstable
 
 　Nov（のふ）は、従来のOSカーネルのような「実行時にハードウェアとアプリケーションの間をどう捌くか」を争うアーキテクチャではなく、起動時のフィルタリングによってハードウェアの物理的複雑さを実行時の土俵から消し去る基盤である。
