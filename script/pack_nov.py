@@ -8,7 +8,6 @@ if len(sys.argv) != 5:
     sys.exit(1)
 
 elf_path, bin_path, out_path, entry_symbol = sys.argv[1:]
-print(f"[PACK] Packing {elf_path} (entry={entry_symbol})")
 
 nm_out = subprocess.check_output(["nm", "-n", elf_path], text=True)
 entry_file_offset = None
@@ -42,4 +41,7 @@ struct.pack_into("<II", data, 20, code_size, rx_offset)
 with open(out_path, "wb") as f:
     f.write(data)
 
-print(f"[PACK] Packed {out_path}: code_size={code_size} bytes, rx_offset=0x{rx_offset:x}")
+print(f"[PACK] Packed {out_path}: 
+    code_size={code_size} bytes,
+    rx_offset=0x{rx_offset:x},
+    entry={entry_symbol}")
