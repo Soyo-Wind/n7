@@ -1,6 +1,6 @@
-# Security Policy
+Security Policy
 
-## Supported Versions
+-> Supported Versions
 
 clang
 llvm
