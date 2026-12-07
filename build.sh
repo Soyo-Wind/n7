@@ -54,12 +54,12 @@ build() {
 
     echo "[1/3] Building driver images"
     "${CC}" "${CFLAGS_DRV[@]}" -c driver/debug/serial_debug.c -o "${BUILD_DIR}/serial_debug.o"
-    "${LD}" -T amd64/nov_driver.ld -nostdlib --no-dynamic-linker "${BUILD_DIR}/serial_debug.o" -o "${BUILD_DIR}/serial_debug.elf"
+    "${LD}" -e 0 -T amd64/nov_driver.ld -nostdlib --no-dynamic-linker "${BUILD_DIR}/serial_debug.o" -o "${BUILD_DIR}/serial_debug.elf"
     "${OBJCOPY}" -O binary "${BUILD_DIR}/serial_debug.elf" "${BUILD_DIR}/serial_debug.raw"
     "${PYTHON}" script/pack_nov.py "${BUILD_DIR}/serial_debug.elf" "${BUILD_DIR}/serial_debug.raw" "${BUILD_DIR}/serial_debug.nov" nov_serial_write
 
     "${CC}" "${CFLAGS_DRV[@]}" -c driver/power/amd64_power.c -o "${BUILD_DIR}/power.o"
-    "${LD}" -T amd64/nov_driver.ld -nostdlib --no-dynamic-linker "${BUILD_DIR}/power.o" -o "${BUILD_DIR}/power.elf"
+    "${LD}" -e 0 -T amd64/nov_driver.ld -nostdlib --no-dynamic-linker "${BUILD_DIR}/power.o" -o "${BUILD_DIR}/power.elf"
     "${OBJCOPY}" -O binary "${BUILD_DIR}/power.elf" "${BUILD_DIR}/power.raw"
     "${PYTHON}" script/pack_nov.py "${BUILD_DIR}/power.elf" "${BUILD_DIR}/power.raw" "${BUILD_DIR}/power.nov" nov_power_control
 
