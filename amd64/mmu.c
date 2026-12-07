@@ -130,8 +130,20 @@ bool plat_map_pages(uintptr_t addr, size_t size, uint32_t perm) {
 }
 
 bool plat_verify_signature(const void *file_buf, size_t file_size, nov_tier_t *out_tier) {
-    (void)file_buf; (void)file_size;
-    *out_tier = NOV_TIER_OFFICIAL;
+    if (!file_buf || !out_tier || file_size < sizeof(nov_drv_header_t)) {
+        return false;
+    }
+    const nov_drv_header_t *hdr = (const nov_drv_header_t *)file_buf;
+    switch (hdr->tier) {
+        case NOV_TIER_OFFICIAL:
+        case NOV_TIER_EDUSER:
+        case NOV_TIER_NTESTED:
+            *out_tier = (nov_tier_t)hdr->tier;
+            break;
+        default:
+            return false;
+    }
+
     return true;
 }
 
