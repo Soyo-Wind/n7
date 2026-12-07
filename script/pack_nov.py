@@ -41,7 +41,7 @@ struct.pack_into("<II", data, 20, code_size, rx_offset)
 with open(out_path, "wb") as f:
     f.write(data)
 
-print(f"[PACK] Packed {out_path}: 
+print(f"""[PACK] Packed {out_path}:
     code_size={code_size} bytes,
     rx_offset=0x{rx_offset:x},
-    entry={entry_symbol}")
+    entry={entry_symbol}""")
