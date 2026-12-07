@@ -215,8 +215,24 @@ static bool load_single_driver(
     serial_puts(hdr->name);
     serial_puts("' [cat=");
     serial_put_dec(hdr->category);
-    serial_puts(", tier=");
-    serial_put_dec(verified_tier);
+    switch(verified_tier){
+        case NOV_TIER_OFFICIAL:
+            serial_puts(", tier=OFFICIAL");
+            break;
+        case NOV_TIER_EDUSER:
+            serial_puts(", tier=EDUSER");
+            break;
+        case NOV_TIER_NTESTED:
+            serial_puts(", tier=NTESTED");
+            break;
+        default:
+            serial_puts("]\n[NOV:EXC] Driver '");
+            serial_puts(hdr->name);
+            serial_puts("': Undefined tier number '");
+            serial_put_dec(verified_tier);
+            serial_puts("'\n");
+            return false;
+    }
     serial_puts(", code=");
     serial_put_hex(code_base);
     serial_puts(", mmio=");
