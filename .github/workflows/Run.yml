@@ -1,12 +1,10 @@
 name: Run test
 
 on:
-  push:
-    branches:
-      - root
   pull_request:
     branches:
       - dev
+      - root
 
 jobs:
   build:
