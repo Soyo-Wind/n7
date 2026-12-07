@@ -12,6 +12,13 @@ BUILD_DIR="build"
 # Clangはクロスコンパイル機能を持つため、ホストOS(Linux/macOS等)のABIが混入しないようターゲットを明示する
 TARGET="x86_64-none-elf"
 
+
+ASFLAGS_COMMON=(
+    --target="${TARGET}"
+    -std=c99
+    -Wall -Wextra
+    -Iheader -march=x86-64 -I"$ARCH"
+)
 CFLAGS_COMMON=(
     --target="${TARGET}"
     -std=c99 -ffreestanding -fno-builtin -fno-stack-protector
@@ -19,6 +26,7 @@ CFLAGS_COMMON=(
     -Iheader -march=x86-64 -I"$ARCH"
 )
 CFLAGS_DRV=("${CFLAGS_COMMON[@]}" -fPIC -fno-plt)
+ASFLAGS_BOOT=("${ASFLAGS_COMMON[@]}" -fno-pic)
 CFLAGS_BOOT=("${CFLAGS_COMMON[@]}" -mcmodel=small -fno-pic)
 
 adjust() {
@@ -56,8 +64,8 @@ build() {
     "${PYTHON}" script/pack_nov.py "${BUILD_DIR}/power.elf" "${BUILD_DIR}/power.raw" "${BUILD_DIR}/power.nov" nov_power_control
 
     echo "[2/3] Compiling loader and payload objects"
-    "${CC}" "${CFLAGS_BOOT[@]}" -c amd64/boot_entry.s -o "${BUILD_DIR}/boot_entry.o"
-    "${CC}" "${CFLAGS_BOOT[@]}" -c amd64/nov_trampoline.s -o "${BUILD_DIR}/nov_trampoline.o"
+    "${CC}" "${ASFLAGS_BOOT[@]}" -c amd64/boot_entry.s -o "${BUILD_DIR}/boot_entry.o"
+    "${CC}" "${ASFLAGS_BOOT[@]}" -c amd64/nov_trampoline.s -o "${BUILD_DIR}/nov_trampoline.o"
     "${CC}" "${CFLAGS_BOOT[@]}" -c amd64/mmu.c -o "${BUILD_DIR}/mmu.o"
     "${CC}" "${CFLAGS_BOOT[@]}" -c "${ARCH}/console.c" -o "${BUILD_DIR}/console.o"
     "${CC}" "${CFLAGS_BOOT[@]}" -c core/nov_load.c -o "${BUILD_DIR}/nov_load.o"
