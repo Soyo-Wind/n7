@@ -12,15 +12,15 @@ jobs:
 
     steps:
       - uses: actions/checkout@v6
-      - uses: egor-tensin/setup-clang@v2
-        with:
-          version: latest
-          platform: x64
       - name: Install tools
         run: |
           sudo apt update
-          sudo apt install --no-install-recommends -y qemu-system-x86
+          sudo apt install --no-install-recommends -y qemu-system-x86 clang-22 llvm-22 lld-22
       - name: Build and run
+        env:
+          CC: clang-22
+          LD: ld.lld-22
+          OBJCOPY: llvm-objcopy-22
         run: chmod +x build.sh && ./build.sh run
       - name: Upload
         uses: actions/upload-artifact@v7

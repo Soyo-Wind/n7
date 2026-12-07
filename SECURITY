@@ -1,4 +1,6 @@
 Security Policy
 
 -> Supported Versions
-clang 23
+clang 22
+ld.lld 22
+llvm-objcopy 22
