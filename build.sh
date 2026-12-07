@@ -58,6 +58,7 @@ build() {
         place=driver/$(echo ${col} | cut -d ':' -f 2)
         label=$(echo ${col} | cut -d ':' -f 3)
         tag=$(echo ${col} | cut -d ':' -f 4)
+        echo "[BUILD] Building ${place}"
         if [ $type = 'c' ]; then
             "${CC}" "${CFLAGS_DRV[@]}" -c ${place} -o "${BUILD_DIR}/${label}.o"
         fi
