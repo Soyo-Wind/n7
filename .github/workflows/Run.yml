@@ -15,7 +15,7 @@ jobs:
       - name: Install tools
         run: |
           sudo apt update
-          sudo apt install --no-install-recommends -y qemu-system-x86 clang-22 llvm-22
+          sudo apt install --no-install-recommends -y qemu-system-x86 clang-22 llvm-22 lld-22
       - name: Build and run
         run: chmod +x build.sh && ./build.sh run
       - name: Upload
