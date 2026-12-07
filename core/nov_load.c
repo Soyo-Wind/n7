@@ -216,13 +216,13 @@ static bool load_single_driver(
     serial_puts("' [cat=");
     serial_put_dec(hdr->category);
     switch(verified_tier){
-        1:
+        case NOV_TIER_OFFICIAL:
             serial_puts(", tier=official");
             break;
-        2:
+        case NOV_TIER_EDUSER:
             serial_puts(", tier=tested by user");
             break;
-        3:
+        case NOV_TIER_NTESTED:
             serial_puts(", tier=not tested");
             break;
         default:
