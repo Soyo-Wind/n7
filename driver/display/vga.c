@@ -2,7 +2,7 @@
 #include <stddef.h>
 #include "nov_abi.h"
 #include "nov_driver_fmt.h"
-#include "nov_vga.h"
+#include "nov_display.h"
 
 #define VGA_DEFAULT_COLOR 0x07 // ライトグレー文字(7) / 黒背景(0)
 
