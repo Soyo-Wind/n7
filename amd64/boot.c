@@ -13,6 +13,8 @@ void amd64_boot_start(void) {
     extern char embedded_serial_nov_end[];
     extern char embedded_power_nov_start[];
     extern char embedded_power_nov_end[];
+    extern char embedded_display_nov_start[];
+    extern char embedded_display_nov_end[];
     extern void kernel_main(uintptr_t, const void *);
 
     plat_init_mmu();
@@ -25,8 +27,12 @@ void amd64_boot_start(void) {
         {
             .buf = embedded_power_nov_start,
             .size = (size_t)(embedded_power_nov_end - embedded_power_nov_start)
-        }
+        },
+        {
+            .buf = embedded_display_nov_start,
+            .size = (size_t)(embedded_display_nov_end - embedded_display_nov_start)
+        },
     };
 
-    nov_boot_and_jump(0x100000, 0x40000000, drivers, 2, (uintptr_t)kernel_main);
+    nov_boot_and_jump(0x100000, 0x40000000, drivers, 3, (uintptr_t)kernel_main);
 }
