@@ -1,6 +1,4 @@
 Security Policy
 
 -> Supported Versions
-
-clang
-llvm
+clang 23
