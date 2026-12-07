@@ -1,6 +1,5 @@
 Security Policy
 
 -> Supported Versions
-
-clang
-llvm
+clang 22
+llvm 22
