@@ -83,14 +83,13 @@ build() {
         "${BUILD_DIR}/payload.o" \
         -o "${BUILD_DIR}/nov_boot.elf"
 
-    echo "[OK] Build complete: ${BUILD_DIR}/nov_boot.elf ($(ls -h "${BUILD_DIR}/nov_boot.elf"))"
+    echo "[OK] Build complete: ${BUILD_DIR}/nov_boot.elf (size: $(ls -lh "${BUILD_DIR}/nov_boot.elf" | cut -d ' ' -f 5))"
 }
 
 run() {
     build
     echo "[RUN] Converse ELF-Type ${BUILD_DIR}/nov_boot.elf"
     "${OBJCOPY}" -O elf32-i386 "${BUILD_DIR}/nov_boot.elf" "${BUILD_DIR}/nov_boot32.elf"
-    echo $(ls -lh ${BUILD_DIR}/nov_boot32.elf)
     echo "[RUN] Booting QEMU; expected shutdown exits with status 0 or 33"
     set +e
     timeout 10s "${QEMU}" \
