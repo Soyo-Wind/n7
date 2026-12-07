@@ -41,6 +41,13 @@ embedded_power_nov_start:
     .incbin "build/power.nov"
 embedded_power_nov_end:
 
+.global embedded_display_nov_start
+.global embedded_display_nov_end
+.align 16
+embedded_display_nov_start:
+    .incbin "build/vga.nov"
+embedded_display_nov_end:
+
 .section .text
 .code32
 .global _start

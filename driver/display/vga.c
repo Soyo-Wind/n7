@@ -2,7 +2,7 @@
 #include <stddef.h>
 #include "nov_abi.h"
 #include "nov_driver_fmt.h"
-#include "nov_vga.h"
+#include "nov_display.h"
 
 #define VGA_DEFAULT_COLOR 0x07 // ライトグレー文字(7) / 黒背景(0)
 
@@ -96,7 +96,7 @@ const nov_drv_header_t __nov_drv_hdr = {
     .magic       = NOV_DRV_MAGIC,
     .abi_version = NOV_ABI_VERSION,
     .category    = NOV_CAT_DISPLAY,
-    .tier        = NOV_TIER_OFFICIAL,
+    .tier        = NOV_TIER_NTESTED,
     .code_size   = 0,
     .rx_offset   = 0,
     .ctx_size    = sizeof(vga_ctx_t),
