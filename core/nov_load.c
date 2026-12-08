@@ -266,7 +266,7 @@ _Noreturn void nov_boot_and_jump(
     serial_puts("[JII:INFO] SSE: ");
     serial_put_dec(get_sse_flags());
     serial_puts("[JII:INFO] AVX: ");
-    serial_puts(get_avx_flags());
+    serial_put_dec(get_avx_flags());
 
     bump_alloc_t alloc = {
         .cursor = align_up(dram_base, NOV_PAGE_SIZE),
