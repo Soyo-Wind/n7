@@ -453,5 +453,21 @@ _Noreturn void nov_boot_and_jump(
     uintptr_t stack_top = stack_base + NOV_INITIAL_STACK_SIZE;
     uintptr_t nov_mem_end = align_up(alloc.cursor, NOV_PAGE_SIZE);
 
+    serial_puts("[NOV:INFO]  Boot summary: loaded=");
+    serial_put_dec(loaded_devs);
+    serial_puts("/");
+    serial_put_dec(driver_count);
+    serial_puts(", table=");
+    serial_put_hex(ro_base);
+    serial_puts(", stack_top=");
+    serial_put_hex(stack_top);
+    serial_puts(", mem_end=");
+    serial_put_hex(nov_mem_end);
+    serial_puts("\n");
+
+    serial_puts("[NOV:INFO]  Jumping to payload entry at ");
+    serial_put_hex(payload_entry);
+    serial_puts("...\n\n");
+
     arch_trampoline_jump(nov_mem_end, (const nov_table_t *)ro_base, payload_entry, stack_top);
 }
