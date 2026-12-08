@@ -1,0 +1,31 @@
+#pragma once
+
+#include <stdint.h>
+
+#define NOV_CAP_AVX2   (1U << 0)
+#define NOV_CAP_BMI1   (1U << 1)
+#define NOV_CAP_BMI2   (1U << 2)
+#define NOV_CAP_FMA    (1U << 3)
+#define NOV_CAP_POPCNT (1U << 4)
+#define NOV_CAP_MOVBE  (1U << 5)
+#define NOV_CAP_X86_64_V3 (NOV_CAP_AVX2 | NOV_CAP_BMI1 | NOV_CAP_BMI2 | NOV_CAP_FMA | NOV_CAP_POPCNT)
+
+#define NOV_PATCH_NOP 0x90U
+#define NOV_PATCH_SLOT_SIZE 64U
+#define NOV_PATCH_MAGIC 0x4E4F56504E504348ULL
+
+typedef struct __attribute__((packed)) {
+    uint32_t target_offset;
+    uint32_t slot_size;
+    uint32_t patch_size;
+    uint32_t required_caps;
+    uint8_t  code[];
+} nov_patch_entry_t;
+
+typedef struct __attribute__((packed)) {
+    uint64_t magic;
+    uint32_t count;
+    uint32_t reserved;
+} nov_patch_table_t;
+
+#define NOV_PATCHABLE __attribute__((aligned(NOV_PATCH_SLOT_SIZE), section(".text.nov_patchable"), used))

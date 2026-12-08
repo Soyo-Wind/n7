@@ -12,6 +12,11 @@ SECTIONS
 
     .text : {
         *(.text.rx_entry)
+        . = ALIGN(64);
+        *(.text.nov_patchable)
+        *(.text.nov_patchable.*)
+        FILL(0x90)
+        . = ALIGN(64);
         *(.text*)
     }
 
