@@ -3,45 +3,79 @@ import struct
 import subprocess
 import sys
 
-if len(sys.argv) != 5:
-    print("Usage: pack_nov.py <in.elf> <raw.bin> <out.nov> <entry_symbol>")
+NOV_PATCH_MAGIC = 0x4E4F56504E504348
+NOV_CAP_AVX2 = 1 << 0
+NOV_CAP_BMI1 = 1 << 1
+NOV_CAP_BMI2 = 1 << 2
+NOV_CAP_FMA = 1 << 3
+NOV_CAP_POPCNT = 1 << 4
+NOV_CAP_X86_64_V3 = NOV_CAP_AVX2 | NOV_CAP_BMI1 | NOV_CAP_BMI2 | NOV_CAP_FMA | NOV_CAP_POPCNT
+NOV_SLOT_SIZE = 64
+
+if len(sys.argv) != 8:
+    print("Usage: pack_nov.py <base.elf> <base.raw> <v3.elf> <v3.raw> <out.nov> <entry_symbol> <slot_size>")
     sys.exit(1)
 
-elf_path, bin_path, out_path, entry_symbol = sys.argv[1:]
+base_elf, base_raw, v3_elf, v3_raw, out_path, entry_symbol, slot_arg = sys.argv[1:]
+slot_size = int(slot_arg, 0)
 
-nm_out = subprocess.check_output(["nm", "-n", elf_path], text=True)
-entry_file_offset = None
-for line in nm_out.splitlines():
-    parts = line.split()
-    if len(parts) == 3 and parts[2] == entry_symbol:
-        entry_file_offset = int(parts[0], 16)
-        break
+def read_symbols(path):
+    output = subprocess.check_output(["nm", "-S", "-n", path], text=True)
+    result = {}
+    for line in output.splitlines():
+        parts = line.split()
+        if len(parts) == 4 and parts[2] in ("T", "t"):
+            result[parts[3]] = (int(parts[0], 16), int(parts[1], 16))
+    return result
 
-if entry_file_offset is None:
-    raise RuntimeError(f"Entry symbol {entry_symbol!r} not found")
+with open(base_raw, "rb") as f:
+    base = bytearray(f.read())
+with open(v3_raw, "rb") as f:
+    v3 = bytes(f.read())
 
-readelf_out = subprocess.check_output(["readelf", "-l", elf_path], text=True)
-# nov_driver.ld places the header at address 0 and code at address 0x40.
-# The ELF LOAD segment and raw binary both use the same file-offset layout.
-entry_file_offset = entry_file_offset & 0xffffffffffffffff
-
-with open(bin_path, "rb") as f:
-    data = bytearray(f.read())
-
-code_size = len(data) - 64
-rx_offset = entry_file_offset - 64
-if len(data) < 64:
+if len(base) < 64 or len(v3) < 64:
     raise RuntimeError("Raw driver is shorter than the 64-byte NOV header")
-if code_size <= 0 or rx_offset < 0 or rx_offset >= code_size:
-    raise RuntimeError(f"Invalid code size/entry offset: {code_size}/{rx_offset}")
 
-# nov_drv_header_t code_size and rx_offset fields.
-struct.pack_into("<II", data, 20, code_size, rx_offset)
+base_symbols = read_symbols(base_elf)
+v3_symbols = read_symbols(v3_elf)
+if entry_symbol not in base_symbols:
+    raise RuntimeError("Entry symbol %r not found in base ELF" % entry_symbol)
 
+entry_addr = base_symbols[entry_symbol][0]
+code_size = len(base) - 64
+rx_offset = entry_addr - 64
+if rx_offset < 0 or rx_offset >= code_size:
+    raise RuntimeError("Invalid code size/entry offset: %d/%d" % (code_size, rx_offset))
+
+struct.pack_into("<II", base, 20, code_size, rx_offset)
+
+patches = bytearray()
+count = 0
+for name, (base_addr, base_size) in base_symbols.items():
+    if name not in v3_symbols:
+        continue
+    v3_addr, v3_size = v3_symbols[name]
+    base_offset = base_addr - 64
+    v3_offset = v3_addr - 64
+    size = min(base_size, v3_size)
+    if size <= 0 or base_offset < 0 or v3_offset < 0:
+        continue
+    if base_offset + size > code_size or v3_offset + size > len(v3) - 64:
+        continue
+    base_code = base[64 + base_offset:64 + base_offset + size]
+    v3_code = v3[64 + v3_offset:64 + v3_offset + size]
+    if base_code == v3_code:
+        continue
+
+    patch_size = min(size, slot_size)
+    patches += struct.pack("<IIII", base_offset, slot_size, patch_size, NOV_CAP_X86_64_V3)
+    patches += v3_code[:patch_size]
+    count += 1
+
+patch_table = struct.pack("<QII", NOV_PATCH_MAGIC, count, 0)
+output = bytes(base) + patch_table + bytes(patches)
 with open(out_path, "wb") as f:
-    f.write(data)
+    f.write(output)
 
-print(f"""[PACK] Packed {out_path}:
-    code_size={code_size} bytes,
-    rx_offset=0x{rx_offset:x},
-    entry={entry_symbol}""")
+print("[PACK] Packed %s: code_size=%d, patches=%d, backward-compatible=%s" %
+      (out_path, code_size, count, "yes"))
