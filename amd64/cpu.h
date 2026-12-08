@@ -20,16 +20,23 @@ __attribute__((noreturn)) static inline void arch_halt_forever(void) {
     while(1) __asm__ volatile("hlt");
 }
 
-static inline void cpuid(uint32_t leaf, uint32_t *eax, uint32_t *ebx, uint32_t *ecx, uint32_t *edx) {
-    __asm__ volatile (
-        "cpuid"
-        : "=a"(*eax), "=b"(*ebx), "=c"(*ecx), "=d"(*edx)
-        : "a"(leaf), "c"(0)
-    );
+bool is_sse_active(void) {
+    uint64_t cr0, cr4;
+    __asm__ volatile ("mov %%cr0, %0" : "=r"(cr0));
+    __asm__ volatile ("mov %%cr4, %0" : "=r"(cr4));
+    // CR0.EM == 0 && CR4.OSFXSR == 1
+    return ((cr0 & (1ULL << 2)) == 0) && ((cr4 & (1ULL << 9)) != 0);
 }
 
-bool is_sse_supported_by_cpu(void) {
-    uint32_t eax, ebx, ecx, edx;
-    cpuid(1, &eax, &ebx, &ecx, &edx);
-    return (edx & (1 << 25)) != 0; // SSE1 のチェック
+bool is_avx_active(void) {
+    uint64_t cr4;
+    __asm__ volatile ("mov %%cr4, %0" : "=r"(cr4));
+    if ((cr4 & (1ULL << 18)) == 0) { // CR4.OSXSAVE が 0 なら無効
+        return false;
+    }
+
+    uint32_t eax, edx;
+    __asm__ volatile ("xgetbv" : "=a"(eax), "=d"(edx) : "c"(0));
+    // XCR0のbit 1(SSE)とbit 2(AVX)が立っているか
+    return (eax & 0x6) == 0x6;
 }
