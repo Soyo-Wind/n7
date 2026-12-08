@@ -266,23 +266,23 @@ _Noreturn void nov_boot_and_jump(
 
     serial_puts("[JII:INFO] SSE: ");
     switch (get_sse_version()) {
-        case SSE_VER_NONE:  serial_puts("disable");break;
-        case SSE_VER_1:     serial_puts("SSE");break;
-        case SSE_VER_2:     serial_puts("SSE2");break;
-        case SSE_VER_3:     serial_puts("SSE3");break;
-        case SSE_VER_SSSE3: serial_puts("SSSE3");break;
-        case SSE_VER_4_1:   serial_puts("SSE4.1");break;
-        case SSE_VER_4_2:   serial_puts("SSE4.2");break;
+        case SSE_VER_NONE:  serial_puts("disable\n");break;
+        case SSE_VER_1:     serial_puts("SSE\n");break;
+        case SSE_VER_2:     serial_puts("SSE2\n");break;
+        case SSE_VER_3:     serial_puts("SSE3\n");break;
+        case SSE_VER_SSSE3: serial_puts("SSSE3\n");break;
+        case SSE_VER_4_1:   serial_puts("SSE4.1\n");break;
+        case SSE_VER_4_2:   serial_puts("SSE4.2\n");break;
         default:
             serial_puts("[JII:EXC] Failure to check SSE version\n");
             arch_halt_forever();
     }
     serial_puts("[JII:INFO] AVX: ");
     switch (get_avx_version()) {
-        case AVX_VER_NONE: serial_puts("None");break;
-        case AVX_VER_1:    serial_puts("AVX");break;
-        case AVX_VER_2:    serial_puts("AVX2");break;
-        case AVX_VER_512:  serial_puts("AVX-512");break;
+        case AVX_VER_NONE: serial_puts("disable\n");break;
+        case AVX_VER_1:    serial_puts("AVX\n");break;
+        case AVX_VER_2:    serial_puts("AVX2\n");break;
+        case AVX_VER_512:  serial_puts("AVX-512\n");break;
         default:
             serial_puts("[JII:EXC] Failure to check AVX version\n");
             arch_halt_forever();
