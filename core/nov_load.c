@@ -272,7 +272,7 @@ _Noreturn void nov_boot_and_jump(
         case SSE_VER_3:     serial_puts("SSE3");break;
         case SSE_VER_SSSE3: serial_puts("SSSE3");break;
         case SSE_VER_4_1:   serial_puts("SSE4.1");break;
-        case SSE_VER_4_2:   serial_puts("SSE4.2");break
+        case SSE_VER_4_2:   serial_puts("SSE4.2");break;
         default:
             serial_puts("[JII:EXC] Failure to check SSE version\n");
             arch_halt_forever();
