@@ -1,7 +1,6 @@
 #pragma once
-#include <stdint.h>
-#include <stddef.h>
-#include "nov_abi.h"
+
+#include "nov_patch.h"
 
 #define NOV_DRV_MAGIC 0x4E4F5644525601ULL /* "NOVDRV\x01" */
 #define NOV_PAGE_SIZE 4096ULL
@@ -52,13 +51,13 @@ typedef enum {
 // この直後に純粋な PIC マシンコード (.text + .rodata) が続く。
 // グローバル変数 (.data / .bss) は仕様上存在しない。
 typedef struct __attribute__((packed)) {
-    uint64_t magic;          /* NOV_DRV_MAGIC */
-    uint32_t abi_version;    /* NOV_ABI_VERSION */
-    uint32_t category;       /* nov_category_t */
-    uint32_t tier;           /* nov_tier_t (署名検証後にローダーが上書き確定も可) */
-    uint32_t code_size;      /* PICコード(.text+.rodata)のバイトサイズ (bssは0強制) */
-    uint32_t rx_offset;      /* コード先頭から rx 関数テーブル/エントリまでのオフセット */
-    uint32_t ctx_size;       /* ペイロード側が RW- 領域に確保すべき状態サイズ */
-    uint64_t device_uid;     /* 対象デバイスUID */
-    char     name[24];       /* ドライバ識別名 (NUL終端必須) */
+    uint64_t magic;
+    uint32_t abi_version;
+    uint32_t category;
+    uint32_t tier;
+    uint32_t code_size;
+    uint32_t rx_offset;
+    uint32_t ctx_size;
+    uint64_t device_uid;
+    char     name[24];
 } nov_drv_header_t;
