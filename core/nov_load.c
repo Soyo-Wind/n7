@@ -263,6 +263,14 @@ _Noreturn void nov_boot_and_jump(
     serial_put_dec(driver_count);
     serial_puts(")\n");
 
+    serial_puts("[NOV:INFO] CPU Expansion:");
+    if (is_sse_active(void)){
+        serial_puts("    SSE: active");
+    }
+    if(is_avx_active(void)){
+        serial_puts("    AVX: active");
+    }
+
     bump_alloc_t alloc = {
         .cursor = align_up(dram_base, NOV_PAGE_SIZE),
         .limit  = dram_limit
