@@ -12,6 +12,11 @@ SECTIONS
 
     .text : {
         *(.text.rx_entry)
+        . = ALIGN(NOV_PATCH_SLOT_SIZE);
+        *(.text.nov_patchable)
+        *(.text.nov_patchable.*)
+        FILL(0x90)
+        . = ALIGN(NOV_PATCH_SLOT_SIZE);
         *(.text*)
     }
 
