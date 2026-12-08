@@ -26,6 +26,7 @@ CFLAGS_COMMON=(
     -Iheader -march=x86-64 -I"$ARCH"
 )
 CFLAGS_DRV=("${CFLAGS_COMMON[@]}" -fPIC -fno-plt)
+CFLAGS_DRV_V3=("${CFLAGS_DRV[@]/-march=x86-64/-march=x86-64-v3}")
 ASFLAGS_BOOT=("${ASFLAGS_COMMON[@]}" -fno-pic)
 CFLAGS_BOOT=("${CFLAGS_COMMON[@]}" -mcmodel=small -fno-pic)
 
@@ -60,11 +61,17 @@ build() {
         tag=$(echo ${col} | cut -d ':' -f 4)
         echo "[BUILD] Building ${place}"
         if [ $type = 'c' ]; then
-            "${CC}" "${CFLAGS_DRV[@]}" -c ${place} -o "${BUILD_DIR}/${label}.o"
+            "${CC}" "${CFLAGS_DRV[@]}" -c "${place}" -o "${BUILD_DIR}/${label}_base.o"
+            "${CC}" "${CFLAGS_DRV_V3[@]}" -c "${place}" -o "${BUILD_DIR}/${label}_v3.o"
         fi
-        "${LD}" -e 0 -T amd64/nov_driver.ld -nostdlib --no-dynamic-linker "${BUILD_DIR}/${label}.o" -o "${BUILD_DIR}/${label}.elf"
-        "${OBJCOPY}" -O binary "${BUILD_DIR}/${label}.elf" "${BUILD_DIR}/${label}.raw"
-        "${PYTHON}" script/pack_nov.py "${BUILD_DIR}/${label}.elf" "${BUILD_DIR}/${label}.raw" "${BUILD_DIR}/${label}.nov" ${tag}
+        "${LD}" -e 0 -T amd64/nov_driver.ld -nostdlib --no-dynamic-linker "${BUILD_DIR}/${label}_base.o" -o "${BUILD_DIR}/${label}_base.elf"
+        "${OBJCOPY}" -O binary "${BUILD_DIR}/${label}_base.elf" "${BUILD_DIR}/${label}_base.raw"
+        "${LD}" -e 0 -T amd64/nov_driver.ld -nostdlib --no-dynamic-linker "${BUILD_DIR}/${label}_v3.o" -o "${BUILD_DIR}/${label}_v3.elf"
+        "${OBJCOPY}" -O binary "${BUILD_DIR}/${label}_v3.elf" "${BUILD_DIR}/${label}_v3.raw"
+        "${PYTHON}" script/pack_nov.py \
+            "${BUILD_DIR}/${label}_base.elf" "${BUILD_DIR}/${label}_base.raw" \
+            "${BUILD_DIR}/${label}_v3.elf" "${BUILD_DIR}/${label}_v3.raw" \
+            "${BUILD_DIR}/${label}.nov" "${tag}" 64
     done
 
     echo "[2/3] Compiling loader and payload objects"
