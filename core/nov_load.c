@@ -265,10 +265,29 @@ _Noreturn void nov_boot_and_jump(
     serial_puts(")\n");
 
     serial_puts("[JII:INFO] SSE: ");
-    serial_put_dec(get_sse_version());
+    switch (get_sse_version()) {
+        case SSE_VER_NONE:  serial_puts("disable");break;
+        case SSE_VER_1:     serial_puts("SSE");break;
+        case SSE_VER_2:     serial_puts("SSE2");break;
+        case SSE_VER_3:     serial_puts("SSE3");break;
+        case SSE_VER_SSSE3: serial_puts("SSSE3");break;
+        case SSE_VER_4_1:   serial_puts("SSE4.1");break;
+        case SSE_VER_4_2:   serial_puts("SSE4.2");break
+        default:
+            serial_puts("[JII:EXC] Failure to check SSE version\n");
+            arch_halt_forever();
+    }
     serial_puts("[JII:INFO] AVX: ");
-    serial_put_dec(get_avx_version());
-
+    switch (get_avx_version()) {
+        case AVX_VER_NONE: serial_puts("None");break;
+        case AVX_VER_1:    serial_puts("AVX");break;
+        case AVX_VER_2:    serial_puts("AVX2");break;
+        case AVX_VER_512:  serial_puts("AVX-512");break;
+        default:
+            serial_puts("[JII:EXC] Failure to check AVX version\n");
+            arch_halt_forever();
+    }
+    
     bump_alloc_t alloc = {
         .cursor = align_up(dram_base, NOV_PAGE_SIZE),
         .limit  = dram_limit
