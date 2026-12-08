@@ -322,6 +322,37 @@ _Noreturn void nov_boot_and_jump(
     uintptr_t payload_entry
 ) {
     serial_puts("\n=== NOV Bootloader Initializing ===\n");
+    serial_puts("[NOV:INFO]  DRAM range: ");
+    serial_put_hex(dram_base);
+    serial_puts(" - ");
+    serial_put_hex(dram_limit);
+    serial_puts(" (drivers=");
+    serial_put_dec(driver_count);
+    serial_puts(")\n");
+
+    serial_puts("[JII:INFO]  SSE: ");
+    switch (get_sse_version()) {
+        case SSE_VER_NONE:  serial_puts("disable\n");break;
+        case SSE_VER_1:     serial_puts("SSE\n");break;
+        case SSE_VER_2:     serial_puts("SSE2\n");break;
+        case SSE_VER_3:     serial_puts("SSE3\n");break;
+        case SSE_VER_SSSE3: serial_puts("SSSE3\n");break;
+        case SSE_VER_4_1:   serial_puts("SSE4.1\n");break;
+        case SSE_VER_4_2:   serial_puts("SSE4.2\n");break;
+        default:
+            serial_puts("Unknown\n[JII:EXC] Failure to check SSE version\n");
+            arch_halt_forever();
+    }
+    serial_puts("[JII:INFO]  AVX: ");
+    switch (get_avx_version()) {
+        case AVX_VER_NONE: serial_puts("disable\n");break;
+        case AVX_VER_1:    serial_puts("AVX\n");break;
+        case AVX_VER_2:    serial_puts("AVX2\n");break;
+        case AVX_VER_512:  serial_puts("AVX-512\n");break;
+        default:
+            serial_puts("Unknown\n[JII:EXC] Failure to check AVX version\n");
+            arch_halt_forever();
+    }
 
     bump_alloc_t alloc = {
         .cursor = align_up(dram_base, NOV_PAGE_SIZE),
