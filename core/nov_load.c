@@ -274,7 +274,7 @@ _Noreturn void nov_boot_and_jump(
         case SSE_VER_4_1:   serial_puts("SSE4.1\n");break;
         case SSE_VER_4_2:   serial_puts("SSE4.2\n");break;
         default:
-            serial_puts("[JII:EXC] Failure to check SSE version\n");
+            serial_puts("Unknown\n[JII:EXC] Failure to check SSE version\n");
             arch_halt_forever();
     }
     serial_puts("[JII:INFO] AVX:  ");
@@ -284,7 +284,7 @@ _Noreturn void nov_boot_and_jump(
         case AVX_VER_2:    serial_puts("AVX2\n");break;
         case AVX_VER_512:  serial_puts("AVX-512\n");break;
         default:
-            serial_puts("[JII:EXC] Failure to check AVX version\n");
+            serial_puts("Unknown\n[JII:EXC] Failure to check AVX version\n");
             arch_halt_forever();
     }
     
