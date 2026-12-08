@@ -20,7 +20,7 @@ __attribute__((noreturn)) static inline void arch_halt_forever(void) {
     while(1) __asm__ volatile("hlt");
 }
 
-bool is_sse_active(void) {
+static inline bool is_sse_active(void) {
     uint64_t cr0, cr4;
     __asm__ volatile ("mov %%cr0, %0" : "=r"(cr0));
     __asm__ volatile ("mov %%cr4, %0" : "=r"(cr4));
@@ -28,7 +28,7 @@ bool is_sse_active(void) {
     return ((cr0 & (1ULL << 2)) == 0) && ((cr4 & (1ULL << 9)) != 0);
 }
 
-bool is_avx_active(void) {
+static inline bool is_avx_active(void) {
     uint64_t cr4;
     __asm__ volatile ("mov %%cr4, %0" : "=r"(cr4));
     if ((cr4 & (1ULL << 18)) == 0) { // CR4.OSXSAVE が 0 なら無効
