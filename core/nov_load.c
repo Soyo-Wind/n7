@@ -264,11 +264,9 @@ _Noreturn void nov_boot_and_jump(
     serial_puts(")\n");
 
     serial_puts("[JII:INFO] SSE: ");
-    if (is_sse_active(void)==true) { serial_puts("active\n"); }
-    else { serial_puts("disable\n"); }
+    serial_puts(is_sse_active()?"active\n":"disable\n");
     serial_puts("[JII:INFO] AVX: ");
-    if (is_avx_active(void)==true) { serial_puts("active\n"); }
-    else { serial_puts("disable\n"); }
+    serial_puts(is_avx_active()?"active\n":"disable\n");
 
     bump_alloc_t alloc = {
         .cursor = align_up(dram_base, NOV_PAGE_SIZE),
