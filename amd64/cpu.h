@@ -1,5 +1,6 @@
 #pragma once
 #include <stdint.h>
+#include <stdbool.h>
 
 static inline uint64_t arch_read_cycles(void) {
     uint32_t lo, hi;
