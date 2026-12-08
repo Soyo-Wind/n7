@@ -264,7 +264,7 @@ _Noreturn void nov_boot_and_jump(
     serial_put_dec(driver_count);
     serial_puts(")\n");
 
-    serial_puts("[JII:INFO] SSE:  ");
+    serial_puts("[JII:INFO]  SSE: ");
     switch (get_sse_version()) {
         case SSE_VER_NONE:  serial_puts("disable\n");break;
         case SSE_VER_1:     serial_puts("SSE\n");break;
@@ -277,7 +277,7 @@ _Noreturn void nov_boot_and_jump(
             serial_puts("Unknown\n[JII:EXC] Failure to check SSE version\n");
             arch_halt_forever();
     }
-    serial_puts("[JII:INFO] AVX:  ");
+    serial_puts("[JII:INFO]  AVX: ");
     switch (get_avx_version()) {
         case AVX_VER_NONE: serial_puts("disable\n");break;
         case AVX_VER_1:    serial_puts("AVX\n");break;
