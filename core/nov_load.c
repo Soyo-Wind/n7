@@ -13,12 +13,7 @@
 #define NOV_MAX_DEVS_PER_CAT 16
 #define NOV_INITIAL_STACK_SIZE (64 * 1024)
 
-extern _Noreturn void arch_trampoline_jump(
-    uintptr_t nov_mem_end,
-    const nov_table_t *table,
-    uintptr_t payload_entry,
-    uintptr_t payload_stack
-);
+extern _Noreturn void arch_trampoline_jump(uintptr_t nov_mem_end, const nov_table_t *table, uintptr_t payload_entry, uintptr_t payload_stack);
 
 static void serial_puts(const char *s) {
     if (!s) return;
@@ -34,24 +29,15 @@ static void serial_put_hex(uint64_t val) {
     bool started = false;
     for (int i = 60; i >= 0; i -= 4) {
         uint8_t nibble = (val >> i) & 0xF;
-        if (nibble != 0 || started || i == 0) {
-            plat_serial_putc(hex_chars[nibble]);
-            started = true;
-        }
+        if (nibble != 0 || started || i == 0) { plat_serial_putc(hex_chars[nibble]); started = true; }
     }
 }
 
 static void serial_put_dec(uint64_t val) {
     char buf[21];
     int idx = 0;
-    if (val == 0) {
-        plat_serial_putc('0');
-        return;
-    }
-    while (val > 0) {
-        buf[idx++] = '0' + (val % 10);
-        val /= 10;
-    }
+    if (val == 0) { plat_serial_putc('0'); return; }
+    while (val > 0) { buf[idx++] = '0' + (val % 10); val /= 10; }
     while (idx > 0) plat_serial_putc(buf[--idx]);
 }
 
@@ -59,215 +45,104 @@ static void serial_put_dec(uint64_t val) {
 #define LOG_WARN(msg) do { serial_puts("[NOV:WARN]  " msg "\n"); } while (0)
 #define LOG_ERR(msg) do { serial_puts("[NOV:ERR]   " msg "\n"); } while (0)
 
-static inline uintptr_t align_up(uintptr_t val, uintptr_t align) {
-    return (val + align - 1) & ~(align - 1);
-}
+static inline uintptr_t align_up(uintptr_t val, uintptr_t align) { return (val + align - 1) & ~(align - 1); }
 
-typedef struct {
-    uintptr_t cursor;
-    uintptr_t limit;
-} bump_alloc_t;
+typedef struct { uintptr_t cursor; uintptr_t limit; } bump_alloc_t;
 
 static uintptr_t alloc_pages(bump_alloc_t *alloc, size_t bytes, uint32_t final_perm) {
-    if ((final_perm & (NOV_PERM_W | NOV_PERM_X)) == (NOV_PERM_W | NOV_PERM_X)) {
-        LOG_ERR("alloc_pages: W^X violation rejected");
-        return 0;
-    }
-
+    if ((final_perm & (NOV_PERM_W | NOV_PERM_X)) == (NOV_PERM_W | NOV_PERM_X)) { LOG_ERR("alloc_pages: W^X violation rejected"); return 0; }
     uintptr_t start = align_up(alloc->cursor, NOV_PAGE_SIZE);
     size_t mapped_size = (size_t)align_up(bytes, NOV_PAGE_SIZE);
-    if (start + mapped_size > alloc->limit) {
-        serial_puts("[NOV:ERR] alloc_pages: Out of memory (req=");
-        serial_put_hex(mapped_size);
-        serial_puts(", limit=");
-        serial_put_hex(alloc->limit);
-        serial_puts(")\n");
-        return 0;
-    }
-
-    if (!plat_map_pages(start, mapped_size, NOV_PERM_R | NOV_PERM_W)) {
-        LOG_ERR("alloc_pages: Failed to map initial RW pages");
-        return 0;
-    }
+    if (start + mapped_size > alloc->limit) { serial_puts("[NOV:ERR] alloc_pages: Out of memory (req="); serial_put_hex(mapped_size); serial_puts(", limit="); serial_put_hex(alloc->limit); serial_puts(")\n"); return 0; }
+    if (!plat_map_pages(start, mapped_size, NOV_PERM_R | NOV_PERM_W)) { LOG_ERR("alloc_pages: Failed to map initial RW pages"); return 0; }
     plat_memset((void *)start, 0, mapped_size);
     alloc->cursor = start + mapped_size;
     return start;
 }
 
-typedef struct {
-    uint32_t eax;
-    uint32_t ebx;
-    uint32_t ecx;
-    uint32_t edx;
-} nov_cpuid_t;
-
-static nov_cpuid_t nov_cpuid(uint32_t leaf, uint32_t subleaf) {
-    nov_cpuid_t r;
-    __asm__ volatile("cpuid"
-        : "=a"(r.eax), "=b"(r.ebx), "=c"(r.ecx), "=d"(r.edx)
-        : "a"(leaf), "c"(subleaf));
-    return r;
-}
-
 static uint32_t nov_cpu_caps(void) {
-    nov_cpuid_t max_leaf = nov_cpuid(0, 0);
+    nov_cpuid_t max_leaf;
+    __asm__ volatile("cpuid" : "=a"(max_leaf.eax), "=b"(max_leaf.ebx), "=c"(max_leaf.ecx), "=d"(max_leaf.edx) : "a"(0), "c"(0));
     if (max_leaf.eax < 1) return 0;
 
-    nov_cpuid_t leaf1 = nov_cpuid(1, 0);
+    nov_cpuid_t leaf1;
+    __asm__ volatile("cpuid" : "=a"(leaf1.eax), "=b"(leaf1.ebx), "=c"(leaf1.ecx), "=d"(leaf1.edx) : "a"(1), "c"(0));
     uint32_t caps = 0;
-    if (leaf1.ecx & (1U << 28)) caps |= NOV_CAP_AVX2 >> 5; /* placeholder: AVX separately below */
-    if (leaf1.ecx & (1U << 12)) caps |= NOV_CAP_FMA;
-    if (leaf1.ecx & (1U << 23)) caps |= NOV_CAP_POPCNT;
+    int level = get_x86_64_level();
 
-    if (max_leaf.eax >= 7) {
-        nov_cpuid_t leaf7 = nov_cpuid(7, 0);
-        if (leaf7.ebx & (1U << 3)) caps |= NOV_CAP_BMI1;
-        if (leaf7.ebx & (1U << 8)) caps |= NOV_CAP_BMI2;
-        if (leaf7.ebx & (1U << 5)) caps |= NOV_CAP_AVX2;
+    if (level >= X86_64_VER_V2) caps |= NOV_CAP_X86_64_V2;
+
+    if (level >= X86_64_VER_V3) {
+        if (leaf1.ecx & (1U << 12)) caps |= NOV_CAP_FMA;
+        if (leaf1.ecx & (1U << 23)) caps |= NOV_CAP_POPCNT;
+        if (max_leaf.eax >= 7) {
+            nov_cpuid_t leaf7;
+            __asm__ volatile("cpuid" : "=a"(leaf7.eax), "=b"(leaf7.ebx), "=c"(leaf7.ecx), "=d"(leaf7.edx) : "a"(7), "c"(0));
+            if (leaf7.ebx & (1U << 3)) caps |= NOV_CAP_BMI1;
+            if (leaf7.ebx & (1U << 8)) caps |= NOV_CAP_BMI2;
+            if (leaf7.ebx & (1U << 5)) caps |= NOV_CAP_AVX2;
+        }
     }
 
-    if (get_avx_version() >= AVX_VER_1 && (leaf1.ecx & (1U << 28))) {
-        /* AVX feature was detected and enabled by the boot entry. */
-        caps |= NOV_CAP_AVX2;
-    }
+    if (level >= X86_64_VER_V4) caps |= NOV_CAP_X86_64_V4;
     return caps;
 }
 
-static bool nov_apply_patches(
-    uint8_t *code,
-    size_t code_size,
-    const uint8_t *file_end,
-    size_t file_size,
-    const uint8_t *table_start,
-    size_t remaining_file,
-    size_t index,
-    const char *driver_name
-) {
+static bool nov_apply_patches(uint8_t *code, size_t code_size, const uint8_t *file_end, size_t file_size,
+                              const uint8_t *table_start, size_t remaining_file, size_t index, const char *driver_name) {
     (void)file_size;
-    if (remaining_file < sizeof(nov_patch_table_t)) {
-        serial_puts("[NOV:WARN]  Driver '"); serial_puts(driver_name);
-        serial_puts("': Missing patch table\n");
-        return false;
-    }
+    if (remaining_file < sizeof(nov_patch_table_t)) { serial_puts("[NOV:WARN]  Driver '"); serial_puts(driver_name); serial_puts("': Missing patch table\n"); return false; }
 
     const nov_patch_table_t *table = (const nov_patch_table_t *)table_start;
-    if (table->magic != NOV_PATCH_MAGIC) {
-        serial_puts("[NOV:WARN]  Driver '"); serial_puts(driver_name);
-        serial_puts("': Invalid patch table magic\n");
-        return false;
-    }
+    if (table->magic != NOV_PATCH_MAGIC) { serial_puts("[NOV:WARN]  Driver '"); serial_puts(driver_name); serial_puts("': Invalid patch table magic\n"); return false; }
 
     const uint8_t *cursor = table_start + sizeof(nov_patch_table_t);
     const uint8_t *end = file_end;
     uint32_t cpu_caps = nov_cpu_caps();
+    uint32_t applied_count = 0;
 
     if ((size_t)table->count > (remaining_file - sizeof(nov_patch_table_t)) / sizeof(nov_patch_entry_t)) {
-        serial_puts("[NOV:ERR]   Driver '"); serial_puts(driver_name);
-        serial_puts("': Patch count exceeds file size\n");
-        return false;
+        serial_puts("[NOV:ERR]   Driver '"); serial_puts(driver_name); serial_puts("': Patch count exceeds file size\n"); return false;
     }
 
     for (uint32_t i = 0; i < table->count; i++) {
-        if ((size_t)(end - cursor) < sizeof(nov_patch_entry_t)) {
-            serial_puts("[NOV:ERR]   Driver '"); serial_puts(driver_name);
-            serial_puts("': Truncated patch entry\n");
-            return false;
-        }
-
+        if ((size_t)(end - cursor) < sizeof(nov_patch_entry_t)) { serial_puts("[NOV:ERR]   Driver '"); serial_puts(driver_name); serial_puts("': Truncated patch entry\n"); return false; }
         const nov_patch_entry_t *entry = (const nov_patch_entry_t *)cursor;
         cursor += sizeof(nov_patch_entry_t);
-
-        if (entry->slot_size == 0 || entry->slot_size > NOV_PATCH_SLOT_SIZE ||
-            entry->patch_size > entry->slot_size) {
-            serial_puts("[NOV:ERR]   Driver '"); serial_puts(driver_name);
-            serial_puts("': Invalid patch slot\n");
-            return false;
+        if (entry->slot_size == 0 || entry->slot_size > NOV_PATCH_SLOT_SIZE || entry->patch_size > entry->slot_size) {
+            serial_puts("[NOV:ERR]   Driver '"); serial_puts(driver_name); serial_puts("': Invalid patch slot\n"); return false;
         }
-        if ((size_t)entry->patch_size > (size_t)(end - cursor)) {
-            serial_puts("[NOV:ERR]   Driver '"); serial_puts(driver_name);
-            serial_puts("': Truncated patch code\n");
-            return false;
+        if ((size_t)entry->patch_size > (size_t)(end - cursor)) { serial_puts("[NOV:ERR]   Driver '"); serial_puts(driver_name); serial_puts("': Truncated patch code\n"); return false; }
+        if (entry->target_offset > code_size || entry->slot_size > code_size - entry->target_offset) {
+            serial_puts("[NOV:ERR]   Driver '"); serial_puts(driver_name); serial_puts("': Patch outside driver code\n"); return false;
         }
-        if (entry->target_offset > code_size ||
-            entry->slot_size > code_size - entry->target_offset) {
-            serial_puts("[NOV:ERR]   Driver '"); serial_puts(driver_name);
-            serial_puts("': Patch outside driver code\n");
-            return false;
-        }
-
         if ((cpu_caps & entry->required_caps) == entry->required_caps) {
             plat_memcpy(code + entry->target_offset, cursor, entry->patch_size);
-            for (uint32_t n = entry->patch_size; n < entry->slot_size; n++) {
-                code[entry->target_offset + n] = NOV_PATCH_NOP;
-            }
+            for (uint32_t n = entry->patch_size; n < entry->slot_size; n++) code[entry->target_offset + n] = NOV_PATCH_NOP;
+            applied_count++;
         }
         cursor += entry->patch_size;
     }
 
-    serial_puts("[NOV:INFO]  Applied ");
-    serial_put_dec(table->count);
-    serial_puts(" patch(es) to driver '");
-    serial_puts(driver_name);
-    serial_puts("'\n");
+    serial_puts("[NOV:INFO]  Applied "); serial_put_dec(applied_count); serial_puts(" patch(es) to driver '"); serial_puts(driver_name); serial_puts("'\n");
     (void)index;
     return true;
 }
 
-static bool load_single_driver(
-    bump_alloc_t *alloc,
-    size_t index,
-    const void *file_buf,
-    size_t file_size,
-    nov_raw_dev_t *out_dev,
-    nov_category_t *out_cat
-) {
-    if (file_size < sizeof(nov_drv_header_t)) {
-        serial_puts("[NOV:WARN]  Driver #"); serial_put_dec(index);
-        serial_puts(": File too small\n");
-        return false;
-    }
-
+static bool load_single_driver(bump_alloc_t *alloc, size_t index, const void *file_buf, size_t file_size, nov_raw_dev_t *out_dev, nov_category_t *out_cat) {
+    if (file_size < sizeof(nov_drv_header_t)) { serial_puts("[NOV:WARN]  Driver #"); serial_put_dec(index); serial_puts(": File too small\n"); return false; }
     const nov_drv_header_t *hdr = (const nov_drv_header_t *)file_buf;
-    if (hdr->magic != NOV_DRV_MAGIC || hdr->abi_version != NOV_ABI_VERSION) {
-        serial_puts("[NOV:WARN]  Driver #"); serial_put_dec(index);
-        serial_puts(": Invalid magic or ABI version\n");
-        return false;
-    }
-    if (hdr->category == 0 || hdr->category >= NOV_CAT_MAX) {
-        serial_puts("[NOV:WARN]  Driver #"); serial_put_dec(index);
-        serial_puts(": Invalid category\n");
-        return false;
-    }
-    if (hdr->code_size == 0 || hdr->rx_offset >= hdr->code_size) {
-        serial_puts("[NOV:WARN]  Driver #"); serial_put_dec(index);
-        serial_puts(": Invalid code_size or rx_offset\n");
-        return false;
-    }
-    if (sizeof(nov_drv_header_t) + (size_t)hdr->code_size > file_size) {
-        serial_puts("[NOV:WARN]  Driver #"); serial_put_dec(index);
-        serial_puts(": Truncated code payload\n");
-        return false;
-    }
-    if (hdr->name[sizeof(hdr->name) - 1] != '\0') {
-        serial_puts("[NOV:WARN]  Driver #"); serial_put_dec(index);
-        serial_puts(": Driver name not null-terminated\n");
-        return false;
-    }
+    if (hdr->magic != NOV_DRV_MAGIC || hdr->abi_version != NOV_ABI_VERSION) { serial_puts("[NOV:WARN]  Driver #"); serial_put_dec(index); serial_puts(": Invalid magic or ABI version\n"); return false; }
+    if (hdr->category == 0 || hdr->category >= NOV_CAT_MAX) { serial_puts("[NOV:WARN]  Driver #"); serial_put_dec(index); serial_puts(": Invalid category\n"); return false; }
+    if (hdr->code_size == 0 || hdr->rx_offset >= hdr->code_size) { serial_puts("[NOV:WARN]  Driver #"); serial_put_dec(index); serial_puts(": Invalid code_size or rx_offset\n"); return false; }
+    if (sizeof(nov_drv_header_t) + (size_t)hdr->code_size > file_size) { serial_puts("[NOV:WARN]  Driver #"); serial_put_dec(index); serial_puts(": Truncated code payload\n"); return false; }
+    if (hdr->name[sizeof(hdr->name) - 1] != '\0') { serial_puts("[NOV:WARN]  Driver #"); serial_put_dec(index); serial_puts(": Driver name not null-terminated\n"); return false; }
 
     nov_tier_t verified_tier = NOV_TIER_NTESTED;
-    if (!plat_verify_signature(file_buf, file_size, &verified_tier)) {
-        serial_puts("[NOV:WARN]  Driver '"); serial_puts(hdr->name);
-        serial_puts("': Signature unverified, fallback to NTESTED\n");
-        verified_tier = NOV_TIER_NTESTED;
-    }
+    if (!plat_verify_signature(file_buf, file_size, &verified_tier)) { serial_puts("[NOV:WARN]  Driver '"); serial_puts(hdr->name); serial_puts("': Signature unverified, fallback to NTESTED\n"); verified_tier = NOV_TIER_NTESTED; }
 
     uintptr_t code_base = alloc_pages(alloc, hdr->code_size, NOV_PERM_R | NOV_PERM_X);
-    if (code_base == 0) {
-        serial_puts("[NOV:ERR] Driver '"); serial_puts(hdr->name);
-        serial_puts("': Failed to allocate code pages\n");
-        return false;
-    }
-
+    if (code_base == 0) { serial_puts("[NOV:ERR] Driver '"); serial_puts(hdr->name); serial_puts("': Failed to allocate code pages\n"); return false; }
     const uint8_t *code_src = (const uint8_t *)file_buf + sizeof(nov_drv_header_t);
     uint8_t *code_dst = (uint8_t *)code_base;
     plat_memcpy(code_dst, code_src, hdr->code_size);
@@ -275,209 +150,55 @@ static bool load_single_driver(
     const uint8_t *file_end = (const uint8_t *)file_buf + file_size;
     const uint8_t *table_start = code_src + hdr->code_size;
     size_t patch_bytes = file_size - sizeof(nov_drv_header_t) - hdr->code_size;
-    if (!nov_apply_patches(code_dst, hdr->code_size, file_end, file_size,
-                           table_start, patch_bytes, index, hdr->name)) {
-        return false;
-    }
+    if (!nov_apply_patches(code_dst, hdr->code_size, file_end, file_size, table_start, patch_bytes, index, hdr->name)) return false;
 
     size_t code_mapped_size = (size_t)align_up(hdr->code_size, NOV_PAGE_SIZE);
-    if (!plat_map_pages(code_base, code_mapped_size, NOV_PERM_R | NOV_PERM_X)) {
-        serial_puts("[NOV:ERR] Driver '"); serial_puts(hdr->name);
-        serial_puts("': Failed to seal RX code pages\n");
-        return false;
-    }
+    if (!plat_map_pages(code_base, code_mapped_size, NOV_PERM_R | NOV_PERM_X)) { serial_puts("[NOV:ERR] Driver '"); serial_puts(hdr->name); serial_puts("': Failed to seal RX code pages\n"); return false; }
 
     size_t mmio_size = 0;
     uintptr_t mmio_base = plat_assign_mmio(hdr->device_uid, &mmio_size);
-
-    out_dev->meta.tier = (uint32_t)verified_tier;
-    out_dev->meta._pad = 0;
-    out_dev->meta.device_uid = hdr->device_uid;
-    out_dev->meta.name = hdr->name;
-    out_dev->rx = (const void *)(code_base + hdr->rx_offset);
-    out_dev->mmio_base = mmio_base;
-    out_dev->mmio_size = mmio_size;
-    out_dev->ctx_size = hdr->ctx_size;
+    out_dev->meta.tier = (uint32_t)verified_tier; out_dev->meta._pad = 0; out_dev->meta.device_uid = hdr->device_uid; out_dev->meta.name = hdr->name;
+    out_dev->rx = (const void *)(code_base + hdr->rx_offset); out_dev->mmio_base = mmio_base; out_dev->mmio_size = mmio_size; out_dev->ctx_size = hdr->ctx_size;
     *out_cat = (nov_category_t)hdr->category;
 
-    serial_puts("[NOV:INFO]  Loaded driver '"); serial_puts(hdr->name);
-    serial_puts("' [cat="); serial_put_dec(hdr->category);
-    serial_puts(", tier="); serial_put_dec(verified_tier);
-    serial_puts(", code="); serial_put_hex(code_base);
-    serial_puts(", mmio="); serial_put_hex(mmio_base);
-    serial_puts("]\n");
+    serial_puts("[NOV:INFO]  Loaded driver '"); serial_puts(hdr->name); serial_puts("' [cat="); serial_put_dec(hdr->category); serial_puts(", tier="); serial_put_dec(verified_tier); serial_puts(", code="); serial_put_hex(code_base); serial_puts(", mmio="); serial_put_hex(mmio_base); serial_puts("]\n");
     return true;
 }
 
-typedef struct {
-    const void *buf;
-    size_t size;
-} nov_file_blob_t;
+typedef struct { const void *buf; size_t size; } nov_file_blob_t;
 
-_Noreturn void nov_boot_and_jump(
-    uintptr_t dram_base,
-    uintptr_t dram_limit,
-    const nov_file_blob_t *driver_files,
-    size_t driver_count,
-    uintptr_t payload_entry
-) {
+_Noreturn void nov_boot_and_jump(uintptr_t dram_base, uintptr_t dram_limit, const nov_file_blob_t *driver_files, size_t driver_count, uintptr_t payload_entry) {
     serial_puts("\n=== NOV Bootloader Initializing ===\n");
-    serial_puts("[NOV:INFO]  DRAM range: ");
-    serial_put_hex(dram_base);
-    serial_puts(" - ");
-    serial_put_hex(dram_limit);
-    serial_puts(" (drivers=");
-    serial_put_dec(driver_count);
-    serial_puts(")\n");
+    serial_puts("[NOV:INFO]  DRAM range: "); serial_put_hex(dram_base); serial_puts(" - "); serial_put_hex(dram_limit); serial_puts(" (drivers="); serial_put_dec(driver_count); serial_puts(")\n");
 
     serial_puts("[JII:INFO]  SSE: ");
-    switch (get_sse_version()) {
-        case SSE_VER_NONE:  serial_puts("disable\n"); break;
-        case SSE_VER_1:     serial_puts("SSE\n"); break;
-        case SSE_VER_2:     serial_puts("SSE2\n"); break;
-        case SSE_VER_3:     serial_puts("SSE3\n"); break;
-        case SSE_VER_SSSE3: serial_puts("SSSE3\n"); break;
-        case SSE_VER_4_1:   serial_puts("SSE4.1\n"); break;
-        case SSE_VER_4_2:   serial_puts("SSE4.2\n"); break;
-        default:
-            serial_puts("Unknown\n[JII:EXC] Failure to check SSE version\n");
-            arch_halt_forever();
-    }
+    switch (get_sse_version()) { case SSE_VER_NONE: serial_puts("disable\n"); break; case SSE_VER_1: serial_puts("SSE\n"); break; case SSE_VER_2: serial_puts("SSE2\n"); break; case SSE_VER_3: serial_puts("SSE3\n"); break; case SSE_VER_SSSE3: serial_puts("SSSE3\n"); break; case SSE_VER_4_1: serial_puts("SSE4.1\n"); break; case SSE_VER_4_2: serial_puts("SSE4.2\n"); break; default: serial_puts("Unknown\n[JII:EXC] Failure to check SSE version\n"); arch_halt_forever(); }
     serial_puts("[JII:INFO]  AVX: ");
-    switch (get_avx_version()) {
-        case AVX_VER_NONE: serial_puts("disable\n"); break;
-        case AVX_VER_1:    serial_puts("AVX\n"); break;
-        case AVX_VER_2:    serial_puts("AVX2\n"); break;
-        case AVX_VER_512:  serial_puts("AVX-512\n"); break;
-        default:
-            serial_puts("Unknown\n[JII:EXC] Failure to check AVX version\n");
-            arch_halt_forever();
-    }
+    switch (get_avx_version()) { case AVX_VER_NONE: serial_puts("disable\n"); break; case AVX_VER_1: serial_puts("AVX\n"); break; case AVX_VER_2: serial_puts("AVX2\n"); break; case AVX_VER_512: serial_puts("AVX-512\n"); break; default: serial_puts("Unknown\n[JII:EXC] Failure to check AVX version\n"); arch_halt_forever(); }
     serial_puts("[JII:INFO]  x86-64 level: ");
-    switch (get_x86_64_level()) {
-        case X86_64_VER_V1: serial_puts("v1\n"); break;
-        case X86_64_VER_V2: serial_puts("v2\n"); break;
-        case X86_64_VER_V3: serial_puts("v3\n"); break;
-        case X86_64_VER_V4: serial_puts("v4\n"); break;
-        default:
-            serial_puts("Unknown\n[JII:EXC] Failure to check x86-64 level\n");
-            arch_halt_forever();
-    }
+    switch (get_x86_64_level()) { case X86_64_VER_V1: serial_puts("v1\n"); break; case X86_64_VER_V2: serial_puts("v2\n"); break; case X86_64_VER_V3: serial_puts("v3\n"); break; case X86_64_VER_V4: serial_puts("v4\n"); break; default: serial_puts("Unknown\n[JII:EXC] Failure to check x86-64 level\n"); arch_halt_forever(); }
 
-    bump_alloc_t alloc = {
-        .cursor = align_up(dram_base, NOV_PAGE_SIZE),
-        .limit = dram_limit
-    };
-
-    size_t ro_total_bytes =
-        sizeof(nov_table_t) +
-        (NOV_CAT_MAX * NOV_MAX_DEVS_PER_CAT * sizeof(void *)) +
-        (driver_count * sizeof(nov_raw_dev_t)) +
-        (driver_count * 24);
-
+    bump_alloc_t alloc = { .cursor = align_up(dram_base, NOV_PAGE_SIZE), .limit = dram_limit };
+    size_t ro_total_bytes = sizeof(nov_table_t) + (NOV_CAT_MAX * NOV_MAX_DEVS_PER_CAT * sizeof(void *)) + (driver_count * sizeof(nov_raw_dev_t)) + (driver_count * 24);
     uintptr_t ro_base = alloc_pages(&alloc, ro_total_bytes, NOV_PERM_R);
-    if (ro_base == 0) {
-        LOG_ERR("Failed to allocate RO table memory. Halting.");
-        arch_halt_forever();
-    }
+    if (ro_base == 0) { LOG_ERR("Failed to allocate RO table memory. Halting."); arch_halt_forever(); }
 
     uintptr_t ro_ptr = ro_base;
-    nov_table_t *table = (nov_table_t *)ro_ptr;
-    ro_ptr += sizeof(nov_table_t);
-    table->magic = NOV_TABLE_MAGIC;
-    table->version = NOV_ABI_VERSION;
-    table->_pad = 0;
+    nov_table_t *table = (nov_table_t *)ro_ptr; ro_ptr += sizeof(nov_table_t); table->magic = NOV_TABLE_MAGIC; table->version = NOV_ABI_VERSION; table->_pad = 0;
 
-    const nov_raw_dev_t **cat_arrays[NOV_CAT_MAX];
-    size_t cat_counts[NOV_CAT_MAX] = {0};
-    for (size_t c = 1; c < NOV_CAT_MAX; c++) {
-        cat_arrays[c] = (const nov_raw_dev_t **)ro_ptr;
-        ro_ptr += NOV_MAX_DEVS_PER_CAT * sizeof(const nov_raw_dev_t *);
-    }
+    const nov_raw_dev_t **cat_arrays[NOV_CAT_MAX]; size_t cat_counts[NOV_CAT_MAX] = {0};
+    for (size_t c = 1; c < NOV_CAT_MAX; c++) { cat_arrays[c] = (const nov_raw_dev_t **)ro_ptr; ro_ptr += NOV_MAX_DEVS_PER_CAT * sizeof(const nov_raw_dev_t *); }
 
-    table->graphic = (const nov_graphic_t *)cat_arrays[NOV_CAT_GRAPHIC];
-    table->ende = (const nov_ende_t *)cat_arrays[NOV_CAT_ENDE];
-    table->neural = (const nov_neural_t *)cat_arrays[NOV_CAT_NEURAL];
-    table->fpga = (const nov_fpga_t *)cat_arrays[NOV_CAT_FPGA];
-    table->simd = (const nov_simd_t *)cat_arrays[NOV_CAT_SIMD];
-    table->other_accel = (const nov_other_accel_t *)cat_arrays[NOV_CAT_OTHER_ACCEL];
-    table->nvme_ssd = (const nov_nvme_ssd_t *)cat_arrays[NOV_CAT_NVME_SSD];
-    table->sata_ssd = (const nov_sata_ssd_t *)cat_arrays[NOV_CAT_SATA_SSD];
-    table->hdd = (const nov_hdd_t *)cat_arrays[NOV_CAT_HDD];
-    table->other_storage = (const nov_other_storage_t *)cat_arrays[NOV_CAT_OTHER_STORAGE];
-    table->ethernet = (const nov_ethernet_t *)cat_arrays[NOV_CAT_ETHERNET];
-    table->wifi = (const nov_wifi_t *)cat_arrays[NOV_CAT_WIFI];
-    table->bluetooth = (const nov_bluetooth_t *)cat_arrays[NOV_CAT_BLUETOOTH];
-    table->other_network = (const nov_other_network_t *)cat_arrays[NOV_CAT_OTHER_NETWORK];
-    table->keyboard = (const nov_keyboard_t *)cat_arrays[NOV_CAT_KEYBOARD];
-    table->mouse = (const nov_mouse_t *)cat_arrays[NOV_CAT_MOUSE];
-    table->touch = (const nov_touch_t *)cat_arrays[NOV_CAT_TOUCH];
-    table->midi = (const nov_midi_t *)cat_arrays[NOV_CAT_MIDI];
-    table->record = (const nov_record_t *)cat_arrays[NOV_CAT_RECORD];
-    table->other_input = (const nov_other_input_t *)cat_arrays[NOV_CAT_OTHER_INPUT];
-    table->display = (const nov_display_t *)cat_arrays[NOV_CAT_DISPLAY];
-    table->audio = (const nov_audio_t *)cat_arrays[NOV_CAT_AUDIO];
-    table->printer = (const nov_printer_t *)cat_arrays[NOV_CAT_PRINTER];
-    table->printer_3d = (const nov_printer_3d_t *)cat_arrays[NOV_CAT_PRINTER_3D];
-    table->other_output = (const nov_other_output_t *)cat_arrays[NOV_CAT_OTHER_OUTPUT];
-    table->irq = (const nov_irq_t *)cat_arrays[NOV_CAT_IRQ];
-    table->power = (const nov_power_t *)cat_arrays[NOV_CAT_POWER];
-    table->laptop = (const nov_laptop_t *)cat_arrays[NOV_CAT_LAPTOP];
-    table->debug = (const nov_debug_t *)cat_arrays[NOV_CAT_DEBUG];
-    table->connect = (const nov_connect_t *)cat_arrays[NOV_CAT_CONNECT];
-    table->user = (const nov_user_t *)cat_arrays[NOV_CAT_USER];
+    table->graphic=(const nov_graphic_t *)cat_arrays[NOV_CAT_GRAPHIC]; table->ende=(const nov_ende_t *)cat_arrays[NOV_CAT_ENDE]; table->neural=(const nov_neural_t *)cat_arrays[NOV_CAT_NEURAL]; table->fpga=(const nov_fpga_t *)cat_arrays[NOV_CAT_FPGA]; table->simd=(const nov_simd_t *)cat_arrays[NOV_CAT_SIMD]; table->other_accel=(const nov_other_accel_t *)cat_arrays[NOV_CAT_OTHER_ACCEL]; table->nvme_ssd=(const nov_nvme_ssd_t *)cat_arrays[NOV_CAT_NVME_SSD]; table->sata_ssd=(const nov_sata_ssd_t *)cat_arrays[NOV_CAT_SATA_SSD]; table->hdd=(const nov_hdd_t *)cat_arrays[NOV_CAT_HDD]; table->other_storage=(const nov_other_storage_t *)cat_arrays[NOV_CAT_OTHER_STORAGE]; table->ethernet=(const nov_ethernet_t *)cat_arrays[NOV_CAT_ETHERNET]; table->wifi=(const nov_wifi_t *)cat_arrays[NOV_CAT_WIFI]; table->bluetooth=(const nov_bluetooth_t *)cat_arrays[NOV_CAT_BLUETOOTH]; table->other_network=(const nov_other_network_t *)cat_arrays[NOV_CAT_OTHER_NETWORK]; table->keyboard=(const nov_keyboard_t *)cat_arrays[NOV_CAT_KEYBOARD]; table->mouse=(const nov_mouse_t *)cat_arrays[NOV_CAT_MOUSE]; table->touch=(const nov_touch_t *)cat_arrays[NOV_CAT_TOUCH]; table->midi=(const nov_midi_t *)cat_arrays[NOV_CAT_MIDI]; table->record=(const nov_record_t *)cat_arrays[NOV_CAT_RECORD]; table->other_input=(const nov_other_input_t *)cat_arrays[NOV_CAT_OTHER_INPUT]; table->display=(const nov_display_t *)cat_arrays[NOV_CAT_DISPLAY]; table->audio=(const nov_audio_t *)cat_arrays[NOV_CAT_AUDIO]; table->printer=(const nov_printer_t *)cat_arrays[NOV_CAT_PRINTER]; table->printer_3d=(const nov_printer_3d_t *)cat_arrays[NOV_CAT_PRINTER_3D]; table->other_output=(const nov_other_output_t *)cat_arrays[NOV_CAT_OTHER_OUTPUT]; table->irq=(const nov_irq_t *)cat_arrays[NOV_CAT_IRQ]; table->power=(const nov_power_t *)cat_arrays[NOV_CAT_POWER]; table->laptop=(const nov_laptop_t *)cat_arrays[NOV_CAT_LAPTOP]; table->debug=(const nov_debug_t *)cat_arrays[NOV_CAT_DEBUG]; table->connect=(const nov_connect_t *)cat_arrays[NOV_CAT_CONNECT]; table->user=(const nov_user_t *)cat_arrays[NOV_CAT_USER];
 
-    nov_raw_dev_t *dev_pool = (nov_raw_dev_t *)ro_ptr;
-    ro_ptr += driver_count * sizeof(nov_raw_dev_t);
-    char *str_pool = (char *)ro_ptr;
+    nov_raw_dev_t *dev_pool=(nov_raw_dev_t *)ro_ptr; ro_ptr+=driver_count*sizeof(nov_raw_dev_t); char *str_pool=(char *)ro_ptr;
+    size_t loaded_devs=0;
+    for(size_t i=0;i<driver_count;i++){ nov_category_t cat=0; nov_raw_dev_t *dev=&dev_pool[loaded_devs]; if(!load_single_driver(&alloc,i,driver_files[i].buf,driver_files[i].size,dev,&cat)) continue; if(cat_counts[cat]>=NOV_MAX_DEVS_PER_CAT-1){ serial_puts("[NOV:WARN]  Category full, skipping driver '"); serial_puts(dev->meta.name); serial_puts("'\n"); continue; } char *dst_name=str_pool+(loaded_devs*24); plat_memcpy(dst_name,dev->meta.name,24); dev->meta.name=dst_name; size_t idx=cat_counts[cat]++; cat_arrays[cat][idx]=dev; cat_arrays[cat][idx+1]=NULL; loaded_devs++; }
 
-    size_t loaded_devs = 0;
-    for (size_t i = 0; i < driver_count; i++) {
-        nov_category_t cat = 0;
-        nov_raw_dev_t *dev = &dev_pool[loaded_devs];
-        if (!load_single_driver(&alloc, i, driver_files[i].buf, driver_files[i].size, dev, &cat)) continue;
-        if (cat_counts[cat] >= NOV_MAX_DEVS_PER_CAT - 1) {
-            serial_puts("[NOV:WARN]  Category full, skipping driver '");
-            serial_puts(dev->meta.name); serial_puts("'\n");
-            continue;
-        }
-
-        char *dst_name = str_pool + (loaded_devs * 24);
-        plat_memcpy(dst_name, dev->meta.name, 24);
-        dev->meta.name = dst_name;
-
-        size_t idx = cat_counts[cat]++;
-        cat_arrays[cat][idx] = dev;
-        cat_arrays[cat][idx + 1] = NULL;
-        loaded_devs++;
-    }
-
-    plat_map_pages(ro_base, align_up(ro_total_bytes, NOV_PAGE_SIZE), NOV_PERM_R);
-
-    uintptr_t stack_base = alloc_pages(&alloc, NOV_INITIAL_STACK_SIZE, NOV_PERM_R | NOV_PERM_W);
-    if (stack_base == 0) {
-        LOG_ERR("Failed to allocate initial stack. Halting.");
-        arch_halt_forever();
-    }
-    plat_map_pages(stack_base, NOV_INITIAL_STACK_SIZE, NOV_PERM_R | NOV_PERM_W);
-    uintptr_t stack_top = stack_base + NOV_INITIAL_STACK_SIZE;
-    uintptr_t nov_mem_end = align_up(alloc.cursor, NOV_PAGE_SIZE);
-
-    serial_puts("[NOV:INFO]  Boot summary: loaded=");
-    serial_put_dec(loaded_devs);
-    serial_puts("/");
-    serial_put_dec(driver_count);
-    serial_puts(", table=");
-    serial_put_hex(ro_base);
-    serial_puts(", stack_top=");
-    serial_put_hex(stack_top);
-    serial_puts(", mem_end=");
-    serial_put_hex(nov_mem_end);
-    serial_puts("\n");
-
-    serial_puts("[NOV:INFO]  Jumping to payload entry at ");
-    serial_put_hex(payload_entry);
-    serial_puts("...\n\n");
-
-    arch_trampoline_jump(nov_mem_end, (const nov_table_t *)ro_base, payload_entry, stack_top);
+    plat_map_pages(ro_base,align_up(ro_total_bytes,NOV_PAGE_SIZE),NOV_PERM_R);
+    uintptr_t stack_base=alloc_pages(&alloc,NOV_INITIAL_STACK_SIZE,NOV_PERM_R|NOV_PERM_W); if(stack_base==0){LOG_ERR("Failed to allocate initial stack. Halting.");arch_halt_forever();}
+    plat_map_pages(stack_base,NOV_INITIAL_STACK_SIZE,NOV_PERM_R|NOV_PERM_W); uintptr_t stack_top=stack_base+NOV_INITIAL_STACK_SIZE; uintptr_t nov_mem_end=align_up(alloc.cursor,NOV_PAGE_SIZE);
+    serial_puts("[NOV:INFO]  Boot summary: loaded="); serial_put_dec(loaded_devs); serial_puts("/"); serial_put_dec(driver_count); serial_puts(", table="); serial_put_hex(ro_base); serial_puts(", stack_top="); serial_put_hex(stack_top); serial_puts(", mem_end="); serial_put_hex(nov_mem_end); serial_puts("\n");
+    serial_puts("[NOV:INFO]  Jumping to payload entry at "); serial_put_hex(payload_entry); serial_puts("...\n\n");
+    arch_trampoline_jump(nov_mem_end,(const nov_table_t *)ro_base,payload_entry,stack_top);
 }
