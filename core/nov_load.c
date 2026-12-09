@@ -166,8 +166,10 @@ static bool nov_apply_patches(uint8_t *code, size_t code_size, const uint8_t *fi
         cursor += entry->patch_size;
     }
 
-    serial_puts("[NOV:INFO]  Applied "); serial_put_dec(applied_count);
-    serial_puts(" patch(es) to driver '"); serial_puts(driver_name); serial_puts("'\n");
+    if(applied_count != 0) {
+        serial_puts("[JII:INFO]  Applied "); serial_put_dec(applied_count);
+        serial_puts(" patch(es) to driver '"); serial_puts(driver_name); serial_puts("'\n");
+    }
     (void)index;
     return true;
 }
