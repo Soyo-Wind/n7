@@ -2,12 +2,11 @@
 #include <stddef.h>
 #include "nov_abi.h"
 #include "nov_debug.h"
+#include "nov_irq.h"
 #include "nov_power.h"
 #include "cpu.h"
 
 static const char hex_chars[] = "0123456789abcdef";
-
-typedef nov_debug_result_t (*nov_serial_write_fn)(void *, const char *, size_t);
 
 static size_t timer_hex(char *dst, uint64_t value) {
     char digits[16];
@@ -31,7 +30,7 @@ static size_t timer_hex(char *dst, uint64_t value) {
 }
 
 static void write_timer_log(nov_serial_write_fn write, serial_ctx_t *serial,
-                            const char *label, uint64_t cycles) {
+                            const char *label, uint64_t value) {
     char line[64] = "NOV payload: ";
     size_t pos = 13;
 
@@ -39,14 +38,12 @@ static void write_timer_log(nov_serial_write_fn write, serial_ctx_t *serial,
         line[pos++] = *label++;
     }
 
-    pos += timer_hex(line + pos, cycles);
+    pos += timer_hex(line + pos, value);
     (void)write(serial, line, pos);
 }
 
 void kernel_main(uintptr_t nov_mem_end, const nov_table_t *nov) {
     (void)nov_mem_end;
-
-    uint64_t start_cycles = arch_read_cycles();
 
     if (!nov || nov->magic != NOV_TABLE_MAGIC) {
         arch_halt_forever();
@@ -57,16 +54,38 @@ void kernel_main(uintptr_t nov_mem_end, const nov_table_t *nov) {
 
     if (nov->debug && nov->debug[0].raw && nov->debug[0].raw->rx) {
         write = (nov_serial_write_fn)nov->debug[0].raw->rx;
-        write_timer_log(write, &serial, "timer start=", start_cycles);
+    }
+
+    nov_timer_fn timer = NULL;
+    nov_timer_ctx_t timer_ctx = {0};
+
+    if (nov->irq && nov->irq[0].raw && nov->irq[0].raw->rx) {
+        timer = (nov_timer_fn)nov->irq[0].raw->rx;
+    }
+
+    uint64_t start_ns = 0;
+    if (timer) {
+        nov_timer_result_t start = timer(&timer_ctx, NOV_TIMER_NOW_NS);
+        if (start.status == NOV_OK) {
+            start_ns = start.value;
+            if (write) {
+                write_timer_log(write, &serial, "timer start_ns=", start_ns);
+            }
+        }
     }
 
     if (!nov->power || !nov->power[0].raw || !nov->power[0].raw->rx) {
         arch_halt_forever();
     }
 
-    if (write) {
-        uint64_t elapsed_cycles = arch_read_cycles() - start_cycles;
-        write_timer_log(write, &serial, "timer elapsed=", elapsed_cycles);
+    if (timer) {
+        nov_timer_result_t end = timer(&timer_ctx, NOV_TIMER_NOW_NS);
+        if (end.status == NOV_OK) {
+            uint64_t elapsed_ns = (end.value >= start_ns) ? (end.value - start_ns) : 0;
+            if (write) {
+                write_timer_log(write, &serial, "timer elapsed_ns=", elapsed_ns);
+            }
+        }
     }
 
     if (write) {
