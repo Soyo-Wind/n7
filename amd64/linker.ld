@@ -1,8 +1,6 @@
 ENTRY(_start)
 OUTPUT_FORMAT("elf64-x86-64")
 
-LOADER_OBJS = build/boot_entry.o build/boot.o build/mmu.o build/nov_load.o build/nov_trampoline.o;
-
 SECTIONS
 {
     /* Loader at 8 MiB. */
