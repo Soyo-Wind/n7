@@ -8,6 +8,7 @@ PYTHON="${PYTHON:-python3}"
 QEMU="${QEMU:-qemu-system-x86_64}"
 ARCH="${ARCH:-amd64}"
 BUILD_DIR="build"
+QEMUARGS="${2:--cpu qemu64}"
 
 TARGET="x86_64-none-elf"
 
@@ -116,7 +117,7 @@ run() {
         -serial stdio \
         -display none \
         -device isa-debug-exit,iobase=0xf4,iosize=0x04 \
-        $2 \
+        $QEMUARGS \
         -no-reboot
     status=$?
     set -e
