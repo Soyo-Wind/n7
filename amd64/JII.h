@@ -212,7 +212,10 @@ static inline int get_x86_64_level(void) {
                                    CPUID_FEAT_ECX_SSE4_2 |
                                    CPUID_FEAT_ECX_POPCNT);
 
-    if (max_basic_leaf >= 0x80000001U) {
+    /* Extended leaves have a separate maximum-leaf value; they are not
+       included in the maximum basic CPUID leaf returned by leaf 0. */
+    uint32_t max_extended_leaf = call_cpuid(0x80000000U, 0).eax;
+    if (max_extended_leaf >= 0x80000001U) {
         CpuidRegs ext1 = call_cpuid(0x80000001U, 0);
         v2 = v2 && has_bits_u32(ext1.ecx, CPUID_EXT_ECX_LAHF_LM);
     } else {
