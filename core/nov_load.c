@@ -82,14 +82,6 @@ typedef struct {
     uint32_t edx;
 } nov_cpuid_t;
 
-static nov_cpuid_t nov_cpuid(uint32_t leaf, uint32_t subleaf) {
-    nov_cpuid_t r;
-    __asm__ volatile("cpuid"
-        : "=a"(r.eax), "=b"(r.ebx), "=c"(r.ecx), "=d"(r.edx)
-        : "a"(leaf), "c"(subleaf));
-    return r;
-}
-
 static uint32_t nov_cpu_caps(void) {
     int level = get_x86_64_level();
     uint32_t caps = 0;
