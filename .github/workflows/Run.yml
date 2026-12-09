@@ -26,7 +26,7 @@ jobs:
           echo 'cpu normal'
           ./build.sh run
           echo 'cpu max'
-          ./build.sh -cpu max
+          ./build.sh run "-cpu max"
       - name: Upload
         uses: actions/upload-artifact@v7
         with:
