@@ -21,7 +21,12 @@ jobs:
           CC: clang-22
           LD: ld.lld-22
           OBJCOPY: llvm-objcopy-22
-        run: chmod +x build.sh && ./build.sh run
+        run: chmod +x build.sh
+          ./build.sh build
+          echo 'cpu normal'
+          ./build.sh run
+          echo 'cpu max'
+          ./build.sh -cpu max
       - name: Upload
         uses: actions/upload-artifact@v7
         with:
