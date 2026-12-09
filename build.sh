@@ -24,7 +24,9 @@ CFLAGS_COMMON=(
     -mno-red-zone -fno-asynchronous-unwind-tables -Wall -Wextra
     -Iheader -I"$ARCH"
 )
-CFLAGS_DRV=("${CFLAGS_COMMON[@]}" -O3 -flto=thin -DNDEBUB -fPIC -fno-plt)
+# Give the generic build an explicit baseline so the per-level substitutions
+# below actually produce distinct v2/v3/v4 driver objects.
+CFLAGS_DRV=("${CFLAGS_COMMON[@]}" -O3 -flto=thin -DNDEBUB -march=x86-64 -fPIC -fno-plt)
 CFLAGS_DRV_V2=("${CFLAGS_DRV[@]/-march=x86-64/-march=x86-64-v2}")
 CFLAGS_DRV_V3=("${CFLAGS_DRV[@]/-march=x86-64/-march=x86-64-v3}")
 CFLAGS_DRV_V4=("${CFLAGS_DRV[@]/-march=x86-64/-march=x86-64-v4}")
@@ -86,7 +88,7 @@ build() {
 
     echo "[2/3] Compiling loader and payload objects"
     "${CC}" "${ASFLAGS_BOOT[@]}" -c ${ARCH}/boot_entry.s -o "${BUILD_DIR}/boot_entry.o"
-    "${CC}" "${ASFLAGS_BOOT[@]}" -c ${ARCH}/nov_trampoline.s -o "${BUILD_DIR}/nov_trampoline.o"
+    "${CC}" "${ASFLAGS_BOOT[@]}" -c ${ASFLAGS_BOOT[@]} -c ${ARCH}/nov_trampoline.s -o "${BUILD_DIR}/nov_trampoline.o"
     "${CC}" "${CFLAGS_BOOT[@]}" -c ${ARCH}/boot.c -o "${BUILD_DIR}/boot.o"
     "${CC}" "${CFLAGS_BOOT[@]}" -c ${ARCH}/mmu.c -o "${BUILD_DIR}/mmu.o"
     "${CC}" "${CFLAGS_BOOT[@]}" -c ${ARCH}/console.c -o "${BUILD_DIR}/console.o"
