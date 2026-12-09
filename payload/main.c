@@ -42,6 +42,11 @@ static void write_timer_log(nov_serial_write_fn write, serial_ctx_t *serial,
     (void)write(serial, line, pos);
 }
 
+static void write_marker(nov_serial_write_fn write, serial_ctx_t *serial,
+                         const char *message) {
+    (void)write(serial, message, 13);
+}
+
 void kernel_main(uintptr_t nov_mem_end, const nov_table_t *nov) {
     (void)nov_mem_end;
 
@@ -63,9 +68,25 @@ void kernel_main(uintptr_t nov_mem_end, const nov_table_t *nov) {
         timer = (nov_timer_fn)nov->irq[0].raw->rx;
     }
 
+    if (write) {
+        static const char marker[] = "NOV:timer:found\n";
+        write(&serial, marker, sizeof(marker) - 1);
+    }
+
     uint64_t start_ns = 0;
     if (timer) {
+        if (write) {
+            static const char marker[] = "NOV:timer:call-start\n";
+            write(&serial, marker, sizeof(marker) - 1);
+        }
+
         nov_timer_result_t start = timer(&timer_ctx, NOV_TIMER_NOW_NS);
+
+        if (write) {
+            static const char marker[] = "NOV:timer:call-end\n";
+            write(&serial, marker, sizeof(marker) - 1);
+        }
+
         if (start.status == NOV_OK) {
             start_ns = start.value;
             if (write) {
