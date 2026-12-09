@@ -8,27 +8,30 @@ PYTHON="${PYTHON:-python3}"
 QEMU="${QEMU:-qemu-system-x86_64}"
 ARCH="${ARCH:-amd64}"
 BUILD_DIR="build"
+QEMUARGS="${2:--cpu qemu64}"
 
-# Clangはクロスコンパイル機能を持つため、ホストOS(Linux/macOS等)のABIが混入しないようターゲットを明示する
 TARGET="x86_64-none-elf"
-
 
 ASFLAGS_COMMON=(
     --target="${TARGET}"
     -std=c99
     -Wall -Wextra
-    -Iheader -march=x86-64 -I"$ARCH"
+    -Iheader -I"$ARCH"
 )
 CFLAGS_COMMON=(
     --target="${TARGET}"
     -std=c99 -ffreestanding -fno-builtin -fno-stack-protector
-    -mno-red-zone -fno-asynchronous-unwind-tables -O2 -Wall -Wextra
-    -Iheader -march=x86-64 -I"$ARCH"
+    -mno-red-zone -fno-asynchronous-unwind-tables -Wall -Wextra
+    -Iheader -I"$ARCH"
 )
-CFLAGS_DRV=("${CFLAGS_COMMON[@]}" -fPIC -fno-plt)
+# Give the generic build an explicit baseline so the per-level substitutions
+# below actually produce distinct v2/v3/v4 driver objects.
+CFLAGS_DRV=("${CFLAGS_COMMON[@]}" -O3 -flto=thin -DNDEBUB -march=x86-64 -fPIC -fno-plt)
+CFLAGS_DRV_V2=("${CFLAGS_DRV[@]/-march=x86-64/-march=x86-64-v2}")
 CFLAGS_DRV_V3=("${CFLAGS_DRV[@]/-march=x86-64/-march=x86-64-v3}")
-ASFLAGS_BOOT=("${ASFLAGS_COMMON[@]}" -fno-pic)
-CFLAGS_BOOT=("${CFLAGS_COMMON[@]}" -mcmodel=small -fno-pic)
+CFLAGS_DRV_V4=("${CFLAGS_DRV[@]/-march=x86-64/-march=x86-64-v4}")
+ASFLAGS_BOOT=("${ASFLAGS_COMMON[@]}" -march=x86-64 -fno-pic)
+CFLAGS_BOOT=("${CFLAGS_COMMON[@]}" -march=x86-64 -Oz -flto -ffunction-sections -fdata-sections -mcmodel=small -fno-pic)
 
 adjust() {
     echo "[ADJUST] Removing non-breaking spaces from source files..."
@@ -62,21 +65,30 @@ build() {
         echo "[BUILD] Building ${place}"
         if [ $type = 'c' ]; then
             "${CC}" "${CFLAGS_DRV[@]}" -c "${place}" -o "${BUILD_DIR}/${label}_base.o"
+            "${CC}" "${CFLAGS_DRV_V2[@]}" -c "${place}" -o "${BUILD_DIR}/${label}_v2.o"
             "${CC}" "${CFLAGS_DRV_V3[@]}" -c "${place}" -o "${BUILD_DIR}/${label}_v3.o"
+            "${CC}" "${CFLAGS_DRV_V4[@]}" -c "${place}" -o "${BUILD_DIR}/${label}_v4.o"
         fi
+
         "${LD}" -e 0 -T amd64/nov_driver.ld -nostdlib --no-dynamic-linker "${BUILD_DIR}/${label}_base.o" -o "${BUILD_DIR}/${label}_base.elf"
         "${OBJCOPY}" -O binary "${BUILD_DIR}/${label}_base.elf" "${BUILD_DIR}/${label}_base.raw"
-        "${LD}" -e 0 -T amd64/nov_driver.ld -nostdlib --no-dynamic-linker "${BUILD_DIR}/${label}_v3.o" -o "${BUILD_DIR}/${label}_v3.elf"
-        "${OBJCOPY}" -O binary "${BUILD_DIR}/${label}_v3.elf" "${BUILD_DIR}/${label}_v3.raw"
+
+        for level in v2 v3 v4; do
+            "${LD}" -e 0 -T amd64/nov_driver.ld -nostdlib --no-dynamic-linker "${BUILD_DIR}/${label}_${level}.o" -o "${BUILD_DIR}/${label}_${level}.elf"
+            "${OBJCOPY}" -O binary "${BUILD_DIR}/${label}_${level}.elf" "${BUILD_DIR}/${label}_${level}.raw"
+        done
+
         "${PYTHON}" script/pack_nov.py \
             "${BUILD_DIR}/${label}_base.elf" "${BUILD_DIR}/${label}_base.raw" \
+            "${BUILD_DIR}/${label}_v2.elf" "${BUILD_DIR}/${label}_v2.raw" \
             "${BUILD_DIR}/${label}_v3.elf" "${BUILD_DIR}/${label}_v3.raw" \
+            "${BUILD_DIR}/${label}_v4.elf" "${BUILD_DIR}/${label}_v4.raw" \
             "${BUILD_DIR}/${label}.nov" "${tag}" 64
     done
 
     echo "[2/3] Compiling loader and payload objects"
     "${CC}" "${ASFLAGS_BOOT[@]}" -c ${ARCH}/boot_entry.s -o "${BUILD_DIR}/boot_entry.o"
-    "${CC}" "${ASFLAGS_BOOT[@]}" -c ${ARCH}/nov_trampoline.s -o "${BUILD_DIR}/nov_trampoline.o"
+    "${CC}" "${ASFLAGS_BOOT[@]}" -c ${ASFLAGS_BOOT[@]} -c ${ARCH}/nov_trampoline.s -o "${BUILD_DIR}/nov_trampoline.o"
     "${CC}" "${CFLAGS_BOOT[@]}" -c ${ARCH}/boot.c -o "${BUILD_DIR}/boot.o"
     "${CC}" "${CFLAGS_BOOT[@]}" -c ${ARCH}/mmu.c -o "${BUILD_DIR}/mmu.o"
     "${CC}" "${CFLAGS_BOOT[@]}" -c ${ARCH}/console.c -o "${BUILD_DIR}/console.o"
@@ -98,7 +110,6 @@ build() {
 }
 
 run() {
-    build
     echo "[RUN] Converse ELF-Type ${BUILD_DIR}/nov_boot.elf"
     "${OBJCOPY}" -O elf32-i386 "${BUILD_DIR}/nov_boot.elf" "${BUILD_DIR}/nov_boot32.elf"
     echo "[RUN] Booting QEMU; expected shutdown exits with status 0 or 33"
@@ -108,6 +119,7 @@ run() {
         -serial stdio \
         -display none \
         -device isa-debug-exit,iobase=0xf4,iosize=0x04 \
+        $QEMUARGS \
         -no-reboot
     status=$?
     set -e
