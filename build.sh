@@ -9,9 +9,7 @@ QEMU="${QEMU:-qemu-system-x86_64}"
 ARCH="${ARCH:-amd64}"
 BUILD_DIR="build"
 
-# Clangはクロスコンパイル機能を持つため、ホストOS(Linux/macOS等)のABIが混入しないようターゲットを明示する
 TARGET="x86_64-none-elf"
-
 
 ASFLAGS_COMMON=(
     --target="${TARGET}"
@@ -26,7 +24,9 @@ CFLAGS_COMMON=(
     -Iheader -march=x86-64 -I"$ARCH"
 )
 CFLAGS_DRV=("${CFLAGS_COMMON[@]}" -fPIC -fno-plt)
+CFLAGS_DRV_V2=("${CFLAGS_DRV[@]/-march=x86-64/-march=x86-64-v2}")
 CFLAGS_DRV_V3=("${CFLAGS_DRV[@]/-march=x86-64/-march=x86-64-v3}")
+CFLAGS_DRV_V4=("${CFLAGS_DRV[@]/-march=x86-64/-march=x86-64-v4}")
 ASFLAGS_BOOT=("${ASFLAGS_COMMON[@]}" -fno-pic)
 CFLAGS_BOOT=("${CFLAGS_COMMON[@]}" -mcmodel=small -fno-pic)
 
@@ -62,15 +62,24 @@ build() {
         echo "[BUILD] Building ${place}"
         if [ $type = 'c' ]; then
             "${CC}" "${CFLAGS_DRV[@]}" -c "${place}" -o "${BUILD_DIR}/${label}_base.o"
+            "${CC}" "${CFLAGS_DRV_V2[@]}" -c "${place}" -o "${BUILD_DIR}/${label}_v2.o"
             "${CC}" "${CFLAGS_DRV_V3[@]}" -c "${place}" -o "${BUILD_DIR}/${label}_v3.o"
+            "${CC}" "${CFLAGS_DRV_V4[@]}" -c "${place}" -o "${BUILD_DIR}/${label}_v4.o"
         fi
+
         "${LD}" -e 0 -T amd64/nov_driver.ld -nostdlib --no-dynamic-linker "${BUILD_DIR}/${label}_base.o" -o "${BUILD_DIR}/${label}_base.elf"
         "${OBJCOPY}" -O binary "${BUILD_DIR}/${label}_base.elf" "${BUILD_DIR}/${label}_base.raw"
-        "${LD}" -e 0 -T amd64/nov_driver.ld -nostdlib --no-dynamic-linker "${BUILD_DIR}/${label}_v3.o" -o "${BUILD_DIR}/${label}_v3.elf"
-        "${OBJCOPY}" -O binary "${BUILD_DIR}/${label}_v3.elf" "${BUILD_DIR}/${label}_v3.raw"
+
+        for level in v2 v3 v4; do
+            "${LD}" -e 0 -T amd64/nov_driver.ld -nostdlib --no-dynamic-linker "${BUILD_DIR}/${label}_${level}.o" -o "${BUILD_DIR}/${label}_${level}.elf"
+            "${OBJCOPY}" -O binary "${BUILD_DIR}/${label}_${level}.elf" "${BUILD_DIR}/${label}_${level}.raw"
+        done
+
         "${PYTHON}" script/pack_nov.py \
             "${BUILD_DIR}/${label}_base.elf" "${BUILD_DIR}/${label}_base.raw" \
+            "${BUILD_DIR}/${label}_v2.elf" "${BUILD_DIR}/${label}_v2.raw" \
             "${BUILD_DIR}/${label}_v3.elf" "${BUILD_DIR}/${label}_v3.raw" \
+            "${BUILD_DIR}/${label}_v4.elf" "${BUILD_DIR}/${label}_v4.raw" \
             "${BUILD_DIR}/${label}.nov" "${tag}" 64
     done
 

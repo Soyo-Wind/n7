@@ -8,7 +8,9 @@
 #define NOV_CAP_FMA    (1U << 3)
 #define NOV_CAP_POPCNT (1U << 4)
 #define NOV_CAP_MOVBE  (1U << 5)
+#define NOV_CAP_X86_64_V2 (1U << 6)
 #define NOV_CAP_X86_64_V3 (NOV_CAP_AVX2 | NOV_CAP_BMI1 | NOV_CAP_BMI2 | NOV_CAP_FMA | NOV_CAP_POPCNT)
+#define NOV_CAP_X86_64_V4 (1U << 7)
 
 #define NOV_PATCH_NOP 0x90U
 #define NOV_PATCH_SLOT_SIZE 64U
