@@ -117,6 +117,7 @@ run() {
         -serial stdio \
         -display none \
         -device isa-debug-exit,iobase=0xf4,iosize=0x04 \
+        $2 \
         -no-reboot
     status=$?
     set -e
