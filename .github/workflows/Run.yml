@@ -21,7 +21,8 @@ jobs:
           CC: clang-22
           LD: ld.lld-22
           OBJCOPY: llvm-objcopy-22
-        run: chmod +x build.sh
+        run: |
+          chmod +x build.sh
           ./build.sh build
           echo 'cpu normal'
           ./build.sh run
