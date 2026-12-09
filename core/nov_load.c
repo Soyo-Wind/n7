@@ -332,25 +332,35 @@ _Noreturn void nov_boot_and_jump(
 
     serial_puts("[JII:INFO]  SSE: ");
     switch (get_sse_version()) {
-        case SSE_VER_NONE:  serial_puts("disable\n");break;
-        case SSE_VER_1:     serial_puts("SSE\n");break;
-        case SSE_VER_2:     serial_puts("SSE2\n");break;
-        case SSE_VER_3:     serial_puts("SSE3\n");break;
-        case SSE_VER_SSSE3: serial_puts("SSSE3\n");break;
-        case SSE_VER_4_1:   serial_puts("SSE4.1\n");break;
-        case SSE_VER_4_2:   serial_puts("SSE4.2\n");break;
+        case SSE_VER_NONE:  serial_puts("disable\n"); break;
+        case SSE_VER_1:     serial_puts("SSE\n"); break;
+        case SSE_VER_2:     serial_puts("SSE2\n"); break;
+        case SSE_VER_3:     serial_puts("SSE3\n"); break;
+        case SSE_VER_SSSE3: serial_puts("SSSE3\n"); break;
+        case SSE_VER_4_1:   serial_puts("SSE4.1\n"); break;
+        case SSE_VER_4_2:   serial_puts("SSE4.2\n"); break;
         default:
             serial_puts("Unknown\n[JII:EXC] Failure to check SSE version\n");
             arch_halt_forever();
     }
     serial_puts("[JII:INFO]  AVX: ");
     switch (get_avx_version()) {
-        case AVX_VER_NONE: serial_puts("disable\n");break;
-        case AVX_VER_1:    serial_puts("AVX\n");break;
-        case AVX_VER_2:    serial_puts("AVX2\n");break;
-        case AVX_VER_512:  serial_puts("AVX-512\n");break;
+        case AVX_VER_NONE: serial_puts("disable\n"); break;
+        case AVX_VER_1:    serial_puts("AVX\n"); break;
+        case AVX_VER_2:    serial_puts("AVX2\n"); break;
+        case AVX_VER_512:  serial_puts("AVX-512\n"); break;
         default:
             serial_puts("Unknown\n[JII:EXC] Failure to check AVX version\n");
+            arch_halt_forever();
+    }
+    serial_puts("[JII:INFO]  x86-64 level: ");
+    switch (get_x86_64_level()) {
+        case X86_64_VER_V1: serial_puts("v1\n"); break;
+        case X86_64_VER_V2: serial_puts("v2\n"); break;
+        case X86_64_VER_V3: serial_puts("v3\n"); break;
+        case X86_64_VER_V4: serial_puts("v4\n"); break;
+        default:
+            serial_puts("Unknown\n[JII:EXC] Failure to check x86-64 level\n");
             arch_halt_forever();
     }
 
