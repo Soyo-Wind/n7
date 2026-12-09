@@ -14,7 +14,7 @@ NOV_CAP_X86_64_V3 = NOV_CAP_AVX2 | NOV_CAP_BMI1 | NOV_CAP_BMI2 | NOV_CAP_FMA | N
 NOV_CAP_X86_64_V4 = 1 << 7
 NOV_SLOT_SIZE = 64
 
-if len(sys.argv) != 10:
+if len(sys.argv) != 12:
     print("Usage: pack_nov.py <base.elf> <base.raw> <v2.elf> <v2.raw> <v3.elf> <v3.raw> <v4.elf> <v4.raw> <out.nov> <entry_symbol> <slot_size>")
     sys.exit(1)
 
