@@ -15,20 +15,20 @@ ASFLAGS_COMMON=(
     --target="${TARGET}"
     -std=c99
     -Wall -Wextra
-    -Iheader -march=x86-64 -I"$ARCH"
+    -Iheader -I"$ARCH"
 )
 CFLAGS_COMMON=(
     --target="${TARGET}"
     -std=c99 -ffreestanding -fno-builtin -fno-stack-protector
-    -mno-red-zone -fno-asynchronous-unwind-tables -O2 -Wall -Wextra
-    -Iheader -march=x86-64 -I"$ARCH"
+    -mno-red-zone -fno-asynchronous-unwind-tables -Wall -Wextra
+    -Iheader -I"$ARCH"
 )
-CFLAGS_DRV=("${CFLAGS_COMMON[@]}" -fPIC -fno-plt)
+CFLAGS_DRV=("${CFLAGS_COMMON[@]}" -O3 -flto=thin -DNDEBUB -fPIC -fno-plt)
 CFLAGS_DRV_V2=("${CFLAGS_DRV[@]/-march=x86-64/-march=x86-64-v2}")
 CFLAGS_DRV_V3=("${CFLAGS_DRV[@]/-march=x86-64/-march=x86-64-v3}")
 CFLAGS_DRV_V4=("${CFLAGS_DRV[@]/-march=x86-64/-march=x86-64-v4}")
-ASFLAGS_BOOT=("${ASFLAGS_COMMON[@]}" -fno-pic)
-CFLAGS_BOOT=("${CFLAGS_COMMON[@]}" -mcmodel=small -fno-pic)
+ASFLAGS_BOOT=("${ASFLAGS_COMMON[@]}" -march=x86-64 -fno-pic)
+CFLAGS_BOOT=("${CFLAGS_COMMON[@]}" -march=x86-64 -Oz -flto -ffunction-sections -fdata-sections -mcmodel=small -fno-pic)
 
 adjust() {
     echo "[ADJUST] Removing non-breaking spaces from source files..."
