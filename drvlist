@@ -1,3 +1,4 @@
 c:debug/serial_debug.c:serial_debug:nov_serial_write
 c:power/amd64_power.c:power:nov_power_control
 c:display/vga.c:vga:nov_vga_write
+c:irq/timer.c:timer:nov_timer_control
