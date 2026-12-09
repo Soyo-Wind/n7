@@ -13,3 +13,5 @@ typedef struct {
     uint8_t  initialized;
     uint8_t  _pad[5];
 } serial_ctx_t;
+
+typedef nov_debug_result_t (*nov_serial_write_fn)(void *, const char *, size_t);
