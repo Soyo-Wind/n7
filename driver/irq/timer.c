@@ -24,31 +24,22 @@ static inline void cpuid(uint32_t leaf, uint32_t subleaf,
                      : "a"(leaf), "c"(subleaf));
 }
 
-/* --- JII バイナリパッチ対象：TSC 読み取り関数 --- */
-/*
- * デフォルト (x86-64-v1): lfence + rdtsc でシリアライズして読み取る。
- * x86-64-v2 以上: JIIロード時に rdtscp を使う高速版へ機械語レベルでパッチされる。
- * 64バイトスロット (NOV_PATCH_SLOT_SIZE) 内に完全に収まるサイズにする。
- */
 NOV_PATCHABLE __attribute__((noinline))
 uint64_t nov_tsc_read_hw(void) {
     uint32_t lo, hi;
+    #if defined(__RDTSCP__)
+    uint32_t aux;
+    __asm__ volatile("rdtscp"
+                     : "=a"(lo), "=d"(hi), "=c"(aux)
+                     :
+                     : "memory");
+    #else
     __asm__ volatile("lfence\n\t"
                      "rdtsc"
                      : "=a"(lo), "=d"(hi)
                      :
                      : "memory");
-    return ((uint64_t)hi << 32) | lo;
-}
-
-/* x86-64-v2 以上向けのパッチ候補実装 (NOV_CAP_X86_64_V2) */
-__attribute__((used, noinline, section(".text.nov_patch_v2")))
-uint64_t nov_tsc_read_hw_v2(void) {
-    uint32_t lo, hi, aux;
-    __asm__ volatile("rdtscp"
-                     : "=a"(lo), "=d"(hi), "=c"(aux)
-                     :
-                     : "memory");
+    #endif
     return ((uint64_t)hi << 32) | lo;
 }
 
