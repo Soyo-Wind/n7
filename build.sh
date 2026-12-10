@@ -22,7 +22,7 @@ CFLAGS_COMMON=(
     --target="${TARGET}"
     -std=c99 -ffreestanding -fno-builtin -fno-stack-protector
     -mno-red-zone -fno-asynchronous-unwind-tables -Wall -Wextra
-    -Iheader -I"$ARCH"
+    -Icore -Iheader -I"$ARCH"
 )
 # Give the generic build an explicit baseline so the per-level substitutions
 # below actually produce distinct v2/v3/v4 driver objects.
