@@ -106,7 +106,7 @@ build() {
         "${BUILD_DIR}/payload.o" \
         -o "${BUILD_DIR}/nov_boot.elf"
 
-    echo "[OK] Build complete: ${BUILD_DIR}/nov_boot.elf (size: $(ls -lh "${BUILD_DIR}/nov_boot.elf" | cut -d ' ' -f 5))"
+    echo "[OK] Build complete: ${BUILD_DIR}/nov_boot.elf (size: $(ls -lh "${BUILD_DIR}/nov_boot.elf" | cut -d ' ' -f 5)($(ls -l "${BUILD_DIR}/nov_boot.elf" | cut -d ' ' -f 5)))"
 }
 
 run() {
