@@ -13,7 +13,9 @@ SECTIONS
     .text : {
         FILL(0x90)
         *(.text.rx_entry)
-        . = ALIGN(64);
+        /* Keep patch slots at the same file offset for every CPU build.
+           Leave a bounded area for rx_entry, whose size may vary by -march. */
+        . = 0x800;
         __nov_patchable_start = .;
         KEEP(*(.text.nov_patchable))
         KEEP(*(.text.nov_patchable.*))
