@@ -80,7 +80,9 @@ if rx_offset < 0 or rx_offset >= code_size:
 base_region_start = base_linker_symbols[PATCH_REGION_START] - HEADER_SIZE
 base_region_end = base_linker_symbols[PATCH_REGION_END] - HEADER_SIZE
 region_size = base_region_end - base_region_start
-if (base_region_start < 0 or region_size <= 0 or region_size % slot_size != 0 or
+# Some drivers (for example serial-only drivers) have no NOV_PATCHABLE
+# functions. Their linker-defined region is legitimately empty at code_size.
+if (base_region_start < 0 or region_size < 0 or region_size % slot_size != 0 or
         base_region_end > code_size):
     raise RuntimeError("Invalid base patchable region: offset=%d size=%d code_size=%d" %
                        (base_region_start, region_size, code_size))
