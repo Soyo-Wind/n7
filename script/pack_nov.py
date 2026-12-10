@@ -56,17 +56,15 @@ for elf_path, raw_path, caps in (
     (v4_elf, v4_raw, NOV_CAP_X86_64_V2 | NOV_CAP_X86_64_V3 | NOV_CAP_X86_64_V4),
 ):
     with open(raw_path, "rb") as f:
-        variants.append((elf_path, bytes(f.read()), caps))
+        variants.append((elf_path, bytes(f.read()), caps, read_linker_symbols(elf_path)))
 
 if len(base) < HEADER_SIZE:
     raise RuntimeError("Raw driver is shorter than the 64-byte NOV header")
-for elf_path, raw, _ in variants:
+for elf_path, raw, _, _ in variants:
     if len(raw) < HEADER_SIZE:
         raise RuntimeError("Raw variant %s is shorter than the 64-byte NOV header" % elf_path)
 
 base_symbols = read_symbols(base_elf)
-variant_symbols = [(read_symbols(elf_path), raw, caps, read_linker_symbols(elf_path))
-                   for elf_path, raw, caps in variants]
 base_linker_symbols = read_linker_symbols(base_elf)
 if entry_symbol not in base_symbols:
     raise RuntimeError("Entry symbol %r not found in base ELF" % entry_symbol)
@@ -80,19 +78,16 @@ if rx_offset < 0 or rx_offset >= code_size:
 base_region_start = base_linker_symbols[PATCH_REGION_START] - HEADER_SIZE
 base_region_end = base_linker_symbols[PATCH_REGION_END] - HEADER_SIZE
 region_size = base_region_end - base_region_start
-# Some drivers (for example serial-only drivers) have no NOV_PATCHABLE
-# functions. Their linker-defined region is legitimately empty at code_size.
 if (base_region_start < 0 or region_size < 0 or region_size % slot_size != 0 or
         base_region_end > code_size):
     raise RuntimeError("Invalid base patchable region: offset=%d size=%d code_size=%d" %
                        (base_region_start, region_size, code_size))
 
-# The linker reserves fixed, aligned slots for explicitly patchable code. The
-# packer compares machine bytes at matching offsets inside that region; it
-# does not pair function names or patch unrelated compiler-generated code.
-for elf_path, raw, _, symbols in variant_symbols:
-    start = symbols[PATCH_REGION_START] - HEADER_SIZE
-    end = symbols[PATCH_REGION_END] - HEADER_SIZE
+# Compare machine code only in linker-reserved patch slots. Do not rely on
+# function names or apply compiler differences to unrelated code.
+for elf_path, raw, _, linker_symbols in variants:
+    start = linker_symbols[PATCH_REGION_START] - HEADER_SIZE
+    end = linker_symbols[PATCH_REGION_END] - HEADER_SIZE
     if start != base_region_start or end != base_region_end:
         raise RuntimeError("Patchable region layout differs in %s: base=[%d,%d), variant=[%d,%d)" %
                            (elf_path, base_region_start, base_region_end, start, end))
@@ -113,7 +108,7 @@ for slot_offset in range(0, region_size, slot_size):
     base_slot = bytes(base[HEADER_SIZE + target_offset:HEADER_SIZE + target_offset + slot_size])
     previous_slot = base_slot
 
-    for (level_caps, level_name), (_, variant_raw, _, _) in zip(levels, variant_symbols):
+    for (level_caps, level_name), (_, variant_raw, _, _) in zip(levels, variants):
         candidate_slot = variant_raw[
             HEADER_SIZE + target_offset:HEADER_SIZE + target_offset + slot_size
         ]
