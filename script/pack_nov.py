@@ -1,146 +1,176 @@
 #!/usr/bin/env python3
+from pathlib import Path
 import struct
 import subprocess
 import sys
 
+HEADER_SIZE = 64
 NOV_PATCH_MAGIC = 0x4E4F56504E504348
+
 NOV_CAP_AVX2 = 1 << 0
 NOV_CAP_BMI1 = 1 << 1
 NOV_CAP_BMI2 = 1 << 2
 NOV_CAP_FMA = 1 << 3
 NOV_CAP_POPCNT = 1 << 4
 NOV_CAP_X86_64_V2 = 1 << 6
-NOV_CAP_X86_64_V3 = NOV_CAP_AVX2 | NOV_CAP_BMI1 | NOV_CAP_BMI2 | NOV_CAP_FMA | NOV_CAP_POPCNT
+NOV_CAP_X86_64_V3 = (
+    NOV_CAP_AVX2 | NOV_CAP_BMI1 | NOV_CAP_BMI2 | NOV_CAP_FMA | NOV_CAP_POPCNT
+)
 NOV_CAP_X86_64_V4 = 1 << 7
 
-if len(sys.argv) != 12:
-    print("Usage: pack_nov.py <base.elf> <base.raw> <v2.elf> <v2.raw> <v3.elf> <v3.raw> <v4.elf> <v4.raw> <out.nov> <entry_symbol> <slot_size>")
-    sys.exit(1)
+CAP_V2 = NOV_CAP_X86_64_V2
+CAP_V3 = CAP_V2 | NOV_CAP_X86_64_V3
+CAP_V4 = CAP_V3 | NOV_CAP_X86_64_V4
 
-base_elf, base_raw, v2_elf, v2_raw, v3_elf, v3_raw, v4_elf, v4_raw, out_path, entry_symbol, slot_arg = sys.argv[1:]
-slot_size = int(slot_arg, 0)
+LEVELS = (
+    (CAP_V2, "x86-64-v2"),
+    (CAP_V3, "x86-64-v3"),
+    (CAP_V4, "x86-64-v4"),
+)
+SUFFIXES = ("_v2", "_v3", "_v4")
 
 
-def read_symbols(path):
-    output = subprocess.check_output(["nm", "-S", "-n", path], text=True)
-    result = {}
+def read_symbols(elf_path: Path) -> dict[str, tuple[int, int]]:
+    output = subprocess.check_output(["nm", "-S", "-n", str(elf_path)], text=True)
+    symbols: dict[str, tuple[int, int]] = {}
     for line in output.splitlines():
         parts = line.split()
         if len(parts) == 4 and parts[2] in ("T", "t"):
-            result[parts[3]] = (int(parts[0], 16), int(parts[1], 16))
-    return result
+            symbols[parts[3]] = (int(parts[0], 16), int(parts[1], 16))
+    return symbols
 
 
-with open(base_raw, "rb") as f:
-    base = bytearray(f.read())
+def load_raw(path: Path, label: str) -> bytes:
+    data = path.read_bytes()
+    if len(data) < HEADER_SIZE:
+        raise RuntimeError(f"{label} is shorter than the {HEADER_SIZE}-byte NOV header")
+    return data
 
-variants = []
-for elf_path, raw_path, level_caps in (
-    (v2_elf, v2_raw, NOV_CAP_X86_64_V2),
-    (v3_elf, v3_raw, NOV_CAP_X86_64_V2 | NOV_CAP_X86_64_V3),
-    (v4_elf, v4_raw, NOV_CAP_X86_64_V2 | NOV_CAP_X86_64_V3 | NOV_CAP_X86_64_V4),
-):
-    with open(raw_path, "rb") as f:
-        variants.append((elf_path, bytes(f.read()), level_caps))
 
-if len(base) < 64:
-    raise RuntimeError("Raw driver is shorter than the 64-byte NOV header")
-for elf_path, raw, _ in variants:
-    if len(raw) < 64:
-        raise RuntimeError("Raw variant %s is shorter than the 64-byte NOV header" % elf_path)
+def find_candidate(
+    target_name: str,
+    base_size: int,
+    base_offset: int,
+    code_size: int,
+    slot_size: int,
+    symbols: dict[str, tuple[int, int]],
+    variant_raw: bytes,
+) -> tuple[bytes, int, str] | None:
+    candidate_name = next(
+        (target_name + s for s in SUFFIXES if (target_name + s) in symbols),
+        None,
+    )
+    if candidate_name is None:
+        return None
 
-base_symbols = read_symbols(base_elf)
-variant_symbols = [(read_symbols(elf_path), raw, level_caps)
-                   for elf_path, raw, level_caps in variants]
-if entry_symbol not in base_symbols:
-    raise RuntimeError("Entry symbol %r not found in base ELF" % entry_symbol)
+    cand_addr, cand_size = symbols[candidate_name]
+    cand_offset = cand_addr - HEADER_SIZE
+    size = min(base_size, cand_size, slot_size)
 
-entry_addr = base_symbols[entry_symbol][0]
-code_size = len(base) - 64
-rx_offset = entry_addr - 64
-if rx_offset < 0 or rx_offset >= code_size:
-    raise RuntimeError("Invalid code size/entry offset: %d/%d" % (code_size, rx_offset))
+    if cand_offset < 0 or size <= 0:
+        return None
+    if base_offset + size > code_size:
+        return None
+    if cand_offset + size > len(variant_raw) - HEADER_SIZE:
+        return None
 
-struct.pack_into("<II", base, 20, code_size, rx_offset)
+    start = HEADER_SIZE + cand_offset
+    return variant_raw[start : start + size], size, candidate_name
 
-patches = bytearray()
-count = 0
 
-# Patch only explicitly paired symbols.  A target symbol may provide a
-# <target>_v2, <target>_v3, or <target>_v4 replacement in the variant ELF.
-for target_name, (base_addr, base_size) in base_symbols.items():
-    base_offset = base_addr - 64
-    if base_offset < 0 or base_size <= 0:
-        continue
+def main() -> None:
+    if len(sys.argv) != 12:
+        print(
+            "Usage: pack_nov.py <base.elf> <base.raw> <v2.elf> <v2.raw> "
+            "<v3.elf> <v3.raw> <v4.elf> <v4.raw> <out.nov> <entry_symbol> <slot_size>"
+        )
+        sys.exit(1)
 
-    candidates = {}
-    for symbols, variant_raw, level_caps in variant_symbols:
-        candidate_name = None
-        for suffix in ("_v2", "_v3", "_v4"):
-            named_candidate = target_name + suffix
-            if named_candidate in symbols:
-                candidate_name = named_candidate
-                break
-        if candidate_name is None:
-            candidates[level_caps] = None
+    (
+        base_elf,
+        base_raw,
+        v2_elf,
+        v2_raw,
+        v3_elf,
+        v3_raw,
+        v4_elf,
+        v4_raw,
+        out_path,
+        entry_symbol,
+        slot_arg,
+    ) = sys.argv[1:]
+    slot_size = int(slot_arg, 0)
+
+    base = bytearray(load_raw(Path(base_raw), "Raw driver"))
+    base_symbols = read_symbols(Path(base_elf))
+
+    if entry_symbol not in base_symbols:
+        raise RuntimeError(f"Entry symbol {entry_symbol!r} not found in base ELF")
+
+    entry_addr = base_symbols[entry_symbol][0]
+    code_size = len(base) - HEADER_SIZE
+    rx_offset = entry_addr - HEADER_SIZE
+    if rx_offset < 0 or rx_offset >= code_size:
+        raise RuntimeError(f"Invalid code size/entry offset: {code_size}/{rx_offset}")
+
+    struct.pack_into("<II", base, 20, code_size, rx_offset)
+
+    variant_specs = (
+        (CAP_V2, Path(v2_elf), load_raw(Path(v2_raw), f"Raw variant {v2_elf}")),
+        (CAP_V3, Path(v3_elf), load_raw(Path(v3_raw), f"Raw variant {v3_elf}")),
+        (CAP_V4, Path(v4_elf), load_raw(Path(v4_raw), f"Raw variant {v4_elf}")),
+    )
+    variants_by_cap = {
+        cap: (read_symbols(elf_p), raw_bytes) for cap, elf_p, raw_bytes in variant_specs
+    }
+
+    patches = bytearray()
+    count = 0
+
+    for target_name, (base_addr, base_size) in base_symbols.items():
+        base_offset = base_addr - HEADER_SIZE
+        if base_offset < 0 or base_size <= 0:
             continue
 
-        candidate_addr, candidate_size = symbols[candidate_name]
-        candidate_offset = candidate_addr - 64
-        if candidate_offset < 0:
-            candidates[level_caps] = None
-            continue
+        base_slice_len = min(base_size, slot_size)
+        base_start = HEADER_SIZE + base_offset
+        previous_code = bytes(base[base_start : base_start + base_slice_len])
 
-        size = min(base_size, candidate_size, slot_size)
-        if size <= 0:
-            candidates[level_caps] = None
-            continue
-        if base_offset + size > code_size:
-            continue
-        if candidate_offset + size > len(variant_raw) - 64:
-            continue
+        for level_caps, level_name in LEVELS:
+            symbols, variant_raw = variants_by_cap[level_caps]
+            candidate = find_candidate(
+                target_name,
+                base_size,
+                base_offset,
+                code_size,
+                slot_size,
+                symbols,
+                variant_raw,
+            )
+            if candidate is None:
+                continue
 
-        candidate_code = variant_raw[64 + candidate_offset:64 + candidate_offset + size]
-        candidates[level_caps] = (candidate_code, size, candidate_name)
+            cand_code, patch_size, cand_name = candidate
+            if cand_code == previous_code[:patch_size]:
+                continue
 
-    base_code = base[64 + base_offset:64 + base_offset + min(base_size, slot_size)]
-    previous_code = None
-    levels = (
-        (NOV_CAP_X86_64_V2, "x86-64-v2"),
-        (NOV_CAP_X86_64_V2 | NOV_CAP_X86_64_V3, "x86-64-v3"),
-        (NOV_CAP_X86_64_V2 | NOV_CAP_X86_64_V3 | NOV_CAP_X86_64_V4, "x86-64-v4"),
+            patches += struct.pack("<IIII", base_offset, slot_size, patch_size, level_caps)
+            patches += cand_code
+            count += 1
+            print(
+                f"[PACK] Patch target={target_name} candidate={cand_name} "
+                f"level={level_name} offset=0x{base_offset:x} size={patch_size} "
+                f"caps=0x{level_caps:x}"
+            )
+            previous_code = cand_code
+
+    patch_table = struct.pack("<QII", NOV_PATCH_MAGIC, count, 0)
+    Path(out_path).write_bytes(bytes(base) + patch_table + bytes(patches))
+    print(
+        f"[PACK] Packed {out_path}: code_size={code_size}, "
+        f"patches={count}, backward-compatible=yes"
     )
 
-    for level_caps, level_name in levels:
-        candidate = candidates.get(level_caps)
-        if candidate is None:
-            continue
-        candidate_code, patch_size, candidate_name = candidate
 
-        if level_name == "x86-64-v2":
-            if candidate_code == base_code[:patch_size]:
-                continue
-            required_caps = NOV_CAP_X86_64_V2
-        elif level_name == "x86-64-v3":
-            if candidate_code == previous_code:
-                continue
-            required_caps = NOV_CAP_X86_64_V2 | NOV_CAP_X86_64_V3
-        else:
-            if candidate_code == previous_code:
-                continue
-            required_caps = NOV_CAP_X86_64_V2 | NOV_CAP_X86_64_V3 | NOV_CAP_X86_64_V4
-
-        patches += struct.pack("<IIII", base_offset, slot_size, patch_size, required_caps)
-        patches += candidate_code
-        count += 1
-        print("[PACK] Patch target=%s candidate=%s level=%s offset=0x%x size=%d caps=0x%x" %
-              (target_name, candidate_name, level_name, base_offset, patch_size, required_caps))
-        previous_code = candidate_code
-
-patch_table = struct.pack("<QII", NOV_PATCH_MAGIC, count, 0)
-output = bytes(base) + patch_table + bytes(patches)
-with open(out_path, "wb") as f:
-    f.write(output)
-
-print("[PACK] Packed %s: code_size=%d, patches=%d, backward-compatible=yes" %
-      (out_path, code_size, count))
+if __name__ == "__main__":
+    main()

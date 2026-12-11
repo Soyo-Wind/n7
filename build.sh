@@ -1,51 +1,43 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-CC="${CC:-clang}"
-LD="${LD:-ld.lld}"
-OBJCOPY="${OBJCOPY:-llvm-objcopy}"
-PYTHON="${PYTHON:-python3}"
-QEMU="${QEMU:-qemu-system-x86_64}"
-ARCH="${ARCH:-amd64}"
+: "${CC:=clang}"
+: "${LD:=ld.lld}"
+: "${OBJCOPY:=llvm-objcopy}"
+: "${PYTHON:=python3}"
+: "${QEMU:=qemu-system-x86_64}"
+: "${ARCH:=amd64}"
+
 BUILD_DIR="build"
 QEMUARGS="${2:--cpu qemu64}"
-
 TARGET="x86_64-none-elf"
+DRV_LD="${ARCH}/nov_driver.ld"
 
-ASFLAGS_COMMON=(
-    --target="${TARGET}"
-    -std=c99
-    -Wall -Wextra
-    -Iheader -I"$ARCH"
-)
-CFLAGS_COMMON=(
-    --target="${TARGET}"
-    -std=c99 -ffreestanding -fno-builtin -fno-stack-protector
-    -mno-red-zone -fno-asynchronous-unwind-tables -Wall -Wextra
-    -Icore -Iheader -I"$ARCH"
-)
-# Give the generic build an explicit baseline so the per-level substitutions
-# below actually produce distinct v2/v3/v4 driver objects.
-CFLAGS_DRV=("${CFLAGS_COMMON[@]}" -O3 -flto=thin -DNDEBUG -march=x86-64 -fPIC -fno-plt)
-CFLAGS_DRV_V2=("${CFLAGS_DRV[@]/-march=x86-64/-march=x86-64-v2}")
-CFLAGS_DRV_V3=("${CFLAGS_DRV[@]/-march=x86-64/-march=x86-64-v3}")
-CFLAGS_DRV_V4=("${CFLAGS_DRV[@]/-march=x86-64/-march=x86-64-v4}")
+ASFLAGS_COMMON=(--target="${TARGET}" -std=c99 -Wall -Wextra -Iheader -I"${ARCH}")
+CFLAGS_COMMON=("${ASFLAGS_COMMON[@]}" -ffreestanding -fno-builtin -fno-stack-protector -mno-red-zone -fno-asynchronous-unwind-tables -Icore)
+
+CFLAGS_DRV_BASE=("${CFLAGS_COMMON[@]}" -O3 -flto=thin -DNDEBUG -march=x86-64 -fPIC -fno-plt)
+CFLAGS_DRV_V2=("${CFLAGS_DRV_BASE[@]/-march=x86-64/-march=x86-64-v2}")
+CFLAGS_DRV_V3=("${CFLAGS_DRV_BASE[@]/-march=x86-64/-march=x86-64-v3}")
+CFLAGS_DRV_V4=("${CFLAGS_DRV_BASE[@]/-march=x86-64/-march=x86-64-v4}")
+
 ASFLAGS_BOOT=("${ASFLAGS_COMMON[@]}" -march=x86-64 -fno-pic)
 CFLAGS_BOOT=("${CFLAGS_COMMON[@]}" -march=x86-64 -Oz -flto -ffunction-sections -fdata-sections -mcmodel=small -fno-pic)
 
 adjust() {
     echo "[ADJUST] Removing non-breaking spaces from source files..."
-    "${PYTHON}" -c '
+    "${PYTHON}" - <<'EOF'
 import glob
-for filepath in glob.glob("**/*.h", recursive=True) + glob.glob("**/*.c", recursive=True):
-    with open(filepath, "rb") as f:
-        content = f.read()
-    new_content = content.replace(b"\xC2\xA0", b" ")
-    if content != new_content:
-        with open(filepath, "wb") as f:
-            f.write(new_content)
-        print(f"  Fixed: {filepath}")
-'
+
+for path in glob.glob("**/*.[ch]", recursive=True):
+    with open(path, "rb") as f:
+        data = f.read()
+    fixed = data.replace(b"\xC2\xA0", b" ")
+    if fixed != data:
+        with open(path, "wb") as f:
+            f.write(fixed)
+        print(f"  Fixed: {path}")
+EOF
 }
 
 clean() {
@@ -53,81 +45,93 @@ clean() {
     rm -rf "${BUILD_DIR}"
 }
 
-build() {
-    mkdir -p "${BUILD_DIR}"
+link_driver_variant() {
+    local obj="$1" base_out="$2"
+    "${LD}" -e 0 -T "${DRV_LD}" -nostdlib --no-dynamic-linker "${obj}" -o "${base_out}.elf"
+    "${OBJCOPY}" -O binary "${base_out}.elf" "${base_out}.raw"
+}
 
+build_drivers() {
     echo "[1/3] Building driver images"
-    for col in $(cat drvlist); do
-        type=$(echo ${col} | cut -d ':' -f 1)
-        place=driver/$(echo ${col} | cut -d ':' -f 2)
-        label=$(echo ${col} | cut -d ':' -f 3)
-        tag=$(echo ${col} | cut -d ':' -f 4)
+    while IFS=: read -r type src label tag; do
+        [[ -z "${type}" || "${type}" == \#* ]] && continue
+        local place="driver/${src}"
         echo "[BUILD] Building ${place}"
-        if [ $type = 'c' ]; then
-            "${CC}" "${CFLAGS_DRV[@]}" -c "${place}" -o "${BUILD_DIR}/${label}_base.o"
-            "${CC}" "${CFLAGS_DRV_V2[@]}" -c "${place}" -o "${BUILD_DIR}/${label}_v2.o"
-            "${CC}" "${CFLAGS_DRV_V3[@]}" -c "${place}" -o "${BUILD_DIR}/${label}_v3.o"
-            "${CC}" "${CFLAGS_DRV_V4[@]}" -c "${place}" -o "${BUILD_DIR}/${label}_v4.o"
+
+        if [[ "${type}" == "c" ]]; then
+            "${CC}" "${CFLAGS_DRV_BASE[@]}" -c "${place}" -o "${BUILD_DIR}/${label}_base.o"
+            "${CC}" "${CFLAGS_DRV_V2[@]}"   -c "${place}" -o "${BUILD_DIR}/${label}_v2.o"
+            "${CC}" "${CFLAGS_DRV_V3[@]}"   -c "${place}" -o "${BUILD_DIR}/${label}_v3.o"
+            "${CC}" "${CFLAGS_DRV_V4[@]}"   -c "${place}" -o "${BUILD_DIR}/${label}_v4.o"
         fi
 
-        "${LD}" -e 0 -T amd64/nov_driver.ld -nostdlib --no-dynamic-linker "${BUILD_DIR}/${label}_base.o" -o "${BUILD_DIR}/${label}_base.elf"
-        "${OBJCOPY}" -O binary "${BUILD_DIR}/${label}_base.elf" "${BUILD_DIR}/${label}_base.raw"
-
-        for level in v2 v3 v4; do
-            "${LD}" -e 0 -T amd64/nov_driver.ld -nostdlib --no-dynamic-linker "${BUILD_DIR}/${label}_${level}.o" -o "${BUILD_DIR}/${label}_${level}.elf"
-            "${OBJCOPY}" -O binary "${BUILD_DIR}/${label}_${level}.elf" "${BUILD_DIR}/${label}_${level}.raw"
+        local pack_args=()
+        for level in base v2 v3 v4; do
+            local prefix="${BUILD_DIR}/${label}_${level}"
+            link_driver_variant "${prefix}.o" "${prefix}"
+            pack_args+=("${prefix}.elf" "${prefix}.raw")
         done
 
-        "${PYTHON}" script/pack_nov.py \
-            "${BUILD_DIR}/${label}_base.elf" "${BUILD_DIR}/${label}_base.raw" \
-            "${BUILD_DIR}/${label}_v2.elf" "${BUILD_DIR}/${label}_v2.raw" \
-            "${BUILD_DIR}/${label}_v3.elf" "${BUILD_DIR}/${label}_v3.raw" \
-            "${BUILD_DIR}/${label}_v4.elf" "${BUILD_DIR}/${label}_v4.raw" \
-            "${BUILD_DIR}/${label}.nov" "${tag}" 64
+        "${PYTHON}" script/pack_nov.py "${pack_args[@]}" "${BUILD_DIR}/${label}.nov" "${tag}" 64
+    done < drvlist
+}
+
+build_loader_and_payload() {
+    echo "[2/3] Compiling loader and payload objects"
+    local asm_srcs=("${ARCH}/boot_entry.s" "${ARCH}/nov_trampoline.s")
+    local c_srcs=("${ARCH}/boot.c" "${ARCH}/mmu.c" "${ARCH}/console.c" "core/nov_load.c" "payload/main.c")
+    local objs=()
+
+    for src in "${asm_srcs[@]}"; do
+        local obj="${BUILD_DIR}/$(basename "${src%.s}.o")"
+        "${CC}" "${ASFLAGS_BOOT[@]}" -c "${src}" -o "${obj}"
+        objs+=("${obj}")
     done
 
-    echo "[2/3] Compiling loader and payload objects"
-    "${CC}" "${ASFLAGS_BOOT[@]}" -c ${ARCH}/boot_entry.s -o "${BUILD_DIR}/boot_entry.o"
-    "${CC}" "${ASFLAGS_BOOT[@]}" -c ${ARCH}/nov_trampoline.s -o "${BUILD_DIR}/nov_trampoline.o"
-    "${CC}" "${CFLAGS_BOOT[@]}" -c ${ARCH}/boot.c -o "${BUILD_DIR}/boot.o"
-    "${CC}" "${CFLAGS_BOOT[@]}" -c ${ARCH}/mmu.c -o "${BUILD_DIR}/mmu.o"
-    "${CC}" "${CFLAGS_BOOT[@]}" -c ${ARCH}/console.c -o "${BUILD_DIR}/console.o"
-    "${CC}" "${CFLAGS_BOOT[@]}" -c core/nov_load.c -o "${BUILD_DIR}/nov_load.o"
-    "${CC}" "${CFLAGS_BOOT[@]}" -c payload/main.c -o "${BUILD_DIR}/payload.o"
+    for src in "${c_srcs[@]}"; do
+        local name
+        name="$(basename "${src%.c}")"
+        [[ "${name}" == "main" ]] && name="payload"
+        local obj="${BUILD_DIR}/${name}.o"
+        "${CC}" "${CFLAGS_BOOT[@]}" -c "${src}" -o "${obj}"
+        objs+=("${obj}")
+    done
 
     echo "[3/3] Linking final image: ${BUILD_DIR}/nov_boot.elf"
-    "${LD}" --gc-sections -T amd64/linker.ld -nostdlib \
-        "${BUILD_DIR}/boot_entry.o" \
-        "${BUILD_DIR}/nov_trampoline.o" \
-        "${BUILD_DIR}/mmu.o" \
-        "${BUILD_DIR}/console.o" \
-        "${BUILD_DIR}/nov_load.o" \
-        "${BUILD_DIR}/boot.o" \
-        "${BUILD_DIR}/payload.o" \
-        -o "${BUILD_DIR}/nov_boot.elf"
+    "${LD}" --gc-sections -T "${ARCH}/linker.ld" -nostdlib "${objs[@]}" -o "${BUILD_DIR}/nov_boot.elf"
 
-    echo "[OK] Build complete: ${BUILD_DIR}/nov_boot.elf (size: $(ls -lh "${BUILD_DIR}/nov_boot.elf" | cut -d ' ' -f 5)($(ls -l "${BUILD_DIR}/nov_boot.elf" | cut -d ' ' -f 5)))"
+    local human_size byte_size
+    human_size=$(ls -lh "${BUILD_DIR}/nov_boot.elf" | awk '{print $5}')
+    byte_size=$(ls -l "${BUILD_DIR}/nov_boot.elf" | awk '{print $5}')
+    echo "[OK] Build complete: ${BUILD_DIR}/nov_boot.elf (size: ${human_size}(${byte_size}))"
+}
+
+build() {
+    mkdir -p "${BUILD_DIR}"
+    build_drivers
+    build_loader_and_payload
 }
 
 run() {
-    echo "[RUN] Converse ELF-Type ${BUILD_DIR}/nov_boot.elf"
-    "${OBJCOPY}" -O elf32-i386 "${BUILD_DIR}/nov_boot.elf" "${BUILD_DIR}/nov_boot32.elf"
+    local elf32="${BUILD_DIR}/nov_boot32.elf"
+    echo "[RUN] Convert ELF-Type ${BUILD_DIR}/nov_boot.elf"
+    "${OBJCOPY}" -O elf32-i386 "${BUILD_DIR}/nov_boot.elf" "${elf32}"
+
     echo "[RUN] Booting QEMU; expected shutdown exits with status 0 or 33"
-    set +e
+    local status=0
     timeout 10s "${QEMU}" \
-        -kernel "${BUILD_DIR}/nov_boot32.elf" \
+        -kernel "${elf32}" \
         -serial stdio \
         -display none \
         -device isa-debug-exit,iobase=0xf4,iosize=0x04 \
-        $QEMUARGS \
-        -no-reboot
-    status=$?
-    set -e
+        ${QEMUARGS} \
+        -no-reboot || status=$?
 
-    if [[ ${status} -eq 0 || ${status} -eq 33 ]]; then
+    if [[ "${status}" -eq 0 || "${status}" -eq 33 ]]; then
         echo "[OK] Guest powered off (QEMU exit status ${status})"
         return 0
     fi
+
     echo "[ERROR] QEMU exited with status ${status}" >&2
     return "${status}"
 }
@@ -136,7 +140,7 @@ adjust
 
 case "${1:-build}" in
     build) build ;;
-    run) run ;;
+    run)   run   ;;
     clean) clean ;;
-    *) echo "Usage: $0 [build|run|clean]" >&2; exit 1 ;;
+    *)     echo "Usage: $0 [build|run|clean]" >&2; exit 1 ;;
 esac
