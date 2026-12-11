@@ -10,13 +10,15 @@ SECTIONS
 
     . = 0x40;
 
+    .text.nov_patchable : {
+        FILL(0x90)
+        KEEP(*(.text.nov_patchable))
+        KEEP(*(.text.nov_patchable.*))
+        . = ALIGN(64);
+    }
+
     .text : {
         *(.text.rx_entry)
-        . = ALIGN(64);
-        *(.text.nov_patchable)
-        *(.text.nov_patchable.*)
-        FILL(0x90)
-        . = ALIGN(64);
         *(.text*)
     }
 

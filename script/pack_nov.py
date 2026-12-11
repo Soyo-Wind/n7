@@ -27,16 +27,19 @@ LEVELS = (
     (CAP_V3, "x86-64-v3"),
     (CAP_V4, "x86-64-v4"),
 )
-SUFFIXES = ("_v2", "_v3", "_v4")
 
 
-def read_symbols(elf_path: Path) -> dict[str, tuple[int, int]]:
-    output = subprocess.check_output(["nm", "-S", "-n", str(elf_path)], text=True)
-    symbols: dict[str, tuple[int, int]] = {}
+def read_symbols(elf_path: Path) -> dict[str, tuple[int, int, str]]:
+    output = subprocess.check_output(["objdump", "-t", str(elf_path)], text=True)
+    symbols: dict[str, tuple[int, int, str]] = {}
     for line in output.splitlines():
         parts = line.split()
-        if len(parts) == 4 and parts[2] in ("T", "t"):
-            symbols[parts[3]] = (int(parts[0], 16), int(parts[1], 16))
+        if len(parts) >= 6 and "F" in parts[1:-3] and parts[-3].startswith(".text"):
+            symbols[parts[-1]] = (
+                int(parts[0], 16),
+                int(parts[-2], 16),
+                parts[-3],
+            )
     return symbols
 
 
@@ -49,33 +52,39 @@ def load_raw(path: Path, label: str) -> bytes:
 
 def find_candidate(
     target_name: str,
-    base_size: int,
+    base_addr: int,
     base_offset: int,
     code_size: int,
     slot_size: int,
-    symbols: dict[str, tuple[int, int]],
+    symbols: dict[str, tuple[int, int, str]],
     variant_raw: bytes,
-) -> tuple[bytes, int, str] | None:
-    candidate_name = next(
-        (target_name + s for s in SUFFIXES if (target_name + s) in symbols),
-        None,
-    )
-    if candidate_name is None:
-        return None
+) -> tuple[bytes, int]:
+    if target_name not in symbols:
+        raise RuntimeError(f"Patchable function {target_name!r} missing from variant ELF")
 
-    cand_addr, cand_size = symbols[candidate_name]
+    cand_addr, cand_size, cand_section = symbols[target_name]
+    if cand_section != ".text.nov_patchable":
+        raise RuntimeError(
+            f"Patchable function {target_name!r} is in unexpected section {cand_section!r}"
+        )
+    if cand_addr != base_addr:
+        raise RuntimeError(
+            f"Patchable function {target_name!r} moved between builds: "
+            f"0x{base_addr:x} -> 0x{cand_addr:x}"
+        )
     cand_offset = cand_addr - HEADER_SIZE
-    size = min(base_size, cand_size, slot_size)
-
-    if cand_offset < 0 or size <= 0:
-        return None
-    if base_offset + size > code_size:
-        return None
-    if cand_offset + size > len(variant_raw) - HEADER_SIZE:
-        return None
+    if cand_offset < 0 or cand_size <= 0 or cand_size > slot_size:
+        raise RuntimeError(
+            f"Patchable function {target_name!r} exceeds its {slot_size}-byte slot "
+            f"(size={cand_size})"
+        )
+    if base_offset + slot_size > code_size:
+        raise RuntimeError(f"Patch slot for {target_name!r} exceeds base driver code")
+    if cand_offset + cand_size > len(variant_raw) - HEADER_SIZE:
+        raise RuntimeError(f"Patchable function {target_name!r} exceeds variant raw image")
 
     start = HEADER_SIZE + cand_offset
-    return variant_raw[start : start + size], size, candidate_name
+    return variant_raw[start : start + cand_size], cand_size
 
 
 def main() -> None:
@@ -120,49 +129,57 @@ def main() -> None:
         (CAP_V3, Path(v3_elf), load_raw(Path(v3_raw), f"Raw variant {v3_elf}")),
         (CAP_V4, Path(v4_elf), load_raw(Path(v4_raw), f"Raw variant {v4_elf}")),
     )
-    variants_by_cap = {
+    variants_by_cap: dict[int, tuple[dict[str, tuple[int, int, str]], bytes]] = {
         cap: (read_symbols(elf_p), raw_bytes) for cap, elf_p, raw_bytes in variant_specs
     }
 
     patches = bytearray()
     count = 0
 
-    for target_name, (base_addr, base_size) in base_symbols.items():
-        base_offset = base_addr - HEADER_SIZE
-        if base_offset < 0 or base_size <= 0:
+    for target_name, (base_addr, base_size, section) in base_symbols.items():
+        if section != ".text.nov_patchable":
             continue
 
-        base_slice_len = min(base_size, slot_size)
+        base_offset = base_addr - HEADER_SIZE
+        if base_size <= 0 or base_size > slot_size:
+            raise RuntimeError(
+                f"Patchable function {target_name!r} exceeds its {slot_size}-byte slot "
+                f"(size={base_size})"
+            )
+        if base_offset < 0 or base_offset % slot_size != 0:
+            raise RuntimeError(
+                f"Patchable function {target_name!r} is not aligned to a {slot_size}-byte slot"
+            )
+        if base_offset + slot_size > code_size:
+            raise RuntimeError(f"Patch slot for {target_name!r} exceeds base driver code")
         base_start = HEADER_SIZE + base_offset
-        previous_code = bytes(base[base_start : base_start + base_slice_len])
+        previous_code = bytes(base[base_start : base_start + slot_size])
 
         for level_caps, level_name in LEVELS:
             symbols, variant_raw = variants_by_cap[level_caps]
-            candidate = find_candidate(
+            cand_code, patch_size = find_candidate(
                 target_name,
-                base_size,
+                base_addr,
                 base_offset,
                 code_size,
                 slot_size,
                 symbols,
                 variant_raw,
             )
-            if candidate is None:
-                continue
+            candidate_slot = cand_code + b"\x90" * (slot_size - patch_size)
 
-            cand_code, patch_size, cand_name = candidate
-            if cand_code == previous_code[:patch_size]:
+            if candidate_slot == previous_code:
                 continue
 
             patches += struct.pack("<IIII", base_offset, slot_size, patch_size, level_caps)
             patches += cand_code
             count += 1
             print(
-                f"[PACK] Patch target={target_name} candidate={cand_name} "
+                f"[PACK] Patch target={target_name} "
                 f"level={level_name} offset=0x{base_offset:x} size={patch_size} "
                 f"caps=0x{level_caps:x}"
             )
-            previous_code = cand_code
+            previous_code = candidate_slot
 
     patch_table = struct.pack("<QII", NOV_PATCH_MAGIC, count, 0)
     Path(out_path).write_bytes(bytes(base) + patch_table + bytes(patches))
