@@ -6,7 +6,8 @@ import sys
 
 HEADER_SIZE = 64
 NOV_PATCH_MAGIC = 0x4E4F56504E504348
-NOV_PATCH_FORMAT_SHARED_CODE = 1
+NOV_PATCH_FORMAT_VARIANT_IMAGES = 2
+NOV_PATCH_IMAGE_CHUNK_SIZE = 64
 
 NOV_CAP_AVX2 = 1 << 0
 NOV_CAP_BMI1 = 1 << 1
@@ -22,13 +23,6 @@ NOV_CAP_X86_64_V4 = 1 << 7
 CAP_V2 = NOV_CAP_X86_64_V2
 CAP_V3 = CAP_V2 | NOV_CAP_X86_64_V3
 CAP_V4 = CAP_V3 | NOV_CAP_X86_64_V4
-
-LEVELS = (
-    (CAP_V2, "x86-64-v2"),
-    (CAP_V3, "x86-64-v3"),
-    (CAP_V4, "x86-64-v4"),
-)
-
 
 def read_symbols(elf_path: Path) -> dict[str, tuple[int, int, str]]:
     output = subprocess.check_output(["objdump", "-t", str(elf_path)], text=True)
@@ -51,48 +45,11 @@ def load_raw(path: Path, label: str) -> bytes:
     return data
 
 
-def find_candidate(
-    target_name: str,
-    base_addr: int,
-    base_offset: int,
-    code_size: int,
-    slot_size: int,
-    symbols: dict[str, tuple[int, int, str]],
-    variant_raw: bytes,
-) -> tuple[bytes, int]:
-    if target_name not in symbols:
-        raise RuntimeError(f"Patchable function {target_name!r} missing from variant ELF")
-
-    cand_addr, cand_size, cand_section = symbols[target_name]
-    if cand_section != ".text.nov_patchable":
-        raise RuntimeError(
-            f"Patchable function {target_name!r} is in unexpected section {cand_section!r}"
-        )
-    if cand_addr != base_addr:
-        raise RuntimeError(
-            f"Patchable function {target_name!r} moved between builds: "
-            f"0x{base_addr:x} -> 0x{cand_addr:x}"
-        )
-    cand_offset = cand_addr - HEADER_SIZE
-    if cand_offset < 0 or cand_size <= 0 or cand_size > slot_size:
-        raise RuntimeError(
-            f"Patchable function {target_name!r} exceeds its {slot_size}-byte slot "
-            f"(size={cand_size})"
-        )
-    if base_offset + slot_size > code_size:
-        raise RuntimeError(f"Patch slot for {target_name!r} exceeds base driver code")
-    if cand_offset + cand_size > len(variant_raw) - HEADER_SIZE:
-        raise RuntimeError(f"Patchable function {target_name!r} exceeds variant raw image")
-
-    start = HEADER_SIZE + cand_offset
-    return variant_raw[start : start + cand_size], cand_size
-
-
 def main() -> None:
-    if len(sys.argv) != 12:
+    if len(sys.argv) != 11:
         print(
             "Usage: pack_nov.py <base.elf> <base.raw> <v2.elf> <v2.raw> "
-            "<v3.elf> <v3.raw> <v4.elf> <v4.raw> <out.nov> <entry_symbol> <slot_size>"
+            "<v3.elf> <v3.raw> <v4.elf> <v4.raw> <out.nov> <entry_symbol>"
         )
         sys.exit(1)
 
@@ -107,9 +64,7 @@ def main() -> None:
         v4_raw,
         out_path,
         entry_symbol,
-        slot_arg,
     ) = sys.argv[1:]
-    slot_size = int(slot_arg, 0)
 
     base = bytearray(load_raw(Path(base_raw), "Raw driver"))
     base_symbols = read_symbols(Path(base_elf))
@@ -126,104 +81,69 @@ def main() -> None:
     struct.pack_into("<II", base, 20, code_size, rx_offset)
 
     variant_specs = (
-        (CAP_V2, Path(v2_elf), load_raw(Path(v2_raw), f"Raw variant {v2_elf}")),
-        (CAP_V3, Path(v3_elf), load_raw(Path(v3_raw), f"Raw variant {v3_elf}")),
-        (CAP_V4, Path(v4_elf), load_raw(Path(v4_raw), f"Raw variant {v4_elf}")),
+        (CAP_V2, "x86-64-v2", Path(v2_elf), load_raw(Path(v2_raw), f"Raw variant {v2_elf}")),
+        (CAP_V3, "x86-64-v3", Path(v3_elf), load_raw(Path(v3_raw), f"Raw variant {v3_elf}")),
+        (CAP_V4, "x86-64-v4", Path(v4_elf), load_raw(Path(v4_raw), f"Raw variant {v4_elf}")),
     )
-    variants_by_cap: dict[int, tuple[dict[str, tuple[int, int, str]], bytes]] = {
-        cap: (read_symbols(elf_p), raw_bytes) for cap, elf_p, raw_bytes in variant_specs
-    }
-
-    patch_records: list[tuple[int, int, int, int, bytes]] = []
-    shared_code_offsets: dict[bytes, int] = {}
+    entries = bytearray()
+    chunk_maps = bytearray()
+    shared_chunks: dict[bytes, int] = {}
     shared_code = bytearray()
-    total_patch_code_size = 0
-    count = 0
+    total_image_size = 0
 
-    for target_name, (base_addr, base_size, section) in base_symbols.items():
-        if section != ".text.nov_patchable":
-            continue
-
-        base_offset = base_addr - HEADER_SIZE
-        if base_size <= 0 or base_size > slot_size:
+    for level_caps, level_name, elf_path, variant_raw in variant_specs:
+        variant_symbols = read_symbols(elf_path)
+        if entry_symbol not in variant_symbols:
             raise RuntimeError(
-                f"Patchable function {target_name!r} exceeds its {slot_size}-byte slot "
-                f"(size={base_size})"
+                f"Entry symbol {entry_symbol!r} not found in variant ELF {elf_path}"
             )
-        if base_offset < 0 or base_offset % slot_size != 0:
+
+        entry_addr = variant_symbols[entry_symbol][0]
+        variant_code = variant_raw[HEADER_SIZE:]
+        variant_code_size = len(variant_code)
+        variant_rx_offset = entry_addr - HEADER_SIZE
+        if variant_code_size == 0 or not 0 <= variant_rx_offset < variant_code_size:
             raise RuntimeError(
-                f"Patchable function {target_name!r} is not aligned to a {slot_size}-byte slot"
+                f"Invalid code size/entry offset in {elf_path}: "
+                f"{variant_code_size}/{variant_rx_offset}"
             )
-        if base_offset + slot_size > code_size:
-            raise RuntimeError(f"Patch slot for {target_name!r} exceeds base driver code")
-        base_start = HEADER_SIZE + base_offset
-        previous_code = bytes(base[base_start : base_start + slot_size])
 
-        for level_caps, level_name in LEVELS:
-            symbols, variant_raw = variants_by_cap[level_caps]
-            cand_code, patch_size = find_candidate(
-                target_name,
-                base_addr,
-                base_offset,
-                code_size,
-                slot_size,
-                symbols,
-                variant_raw,
-            )
-            candidate_slot = cand_code + b"\x90" * (slot_size - patch_size)
+        chunk_count = (
+            variant_code_size + NOV_PATCH_IMAGE_CHUNK_SIZE - 1
+        ) // NOV_PATCH_IMAGE_CHUNK_SIZE
+        chunk_map_offset = len(chunk_maps)
+        for chunk_index in range(chunk_count):
+            start = chunk_index * NOV_PATCH_IMAGE_CHUNK_SIZE
+            chunk = variant_code[start : start + NOV_PATCH_IMAGE_CHUNK_SIZE]
+            if chunk not in shared_chunks:
+                shared_chunks[chunk] = len(shared_code)
+                shared_code += chunk
+            chunk_maps += struct.pack("<I", shared_chunks[chunk])
 
-            if candidate_slot == previous_code:
-                continue
-
-            patch_records.append(
-                (base_offset, slot_size, patch_size, level_caps, cand_code)
-            )
-            total_patch_code_size += patch_size
-            if cand_code not in shared_code_offsets:
-                shared_code_offsets[cand_code] = len(shared_code)
-                shared_code += cand_code
-            count += 1
-            print(
-                f"[PACK] Patch target={target_name} "
-                f"level={level_name} offset=0x{base_offset:x} size={patch_size} "
-                f"caps=0x{level_caps:x}"
-            )
-            previous_code = candidate_slot
-
-    shared_code_savings = total_patch_code_size - len(shared_code)
-    if shared_code_savings > count * 4:
-        entries = bytearray()
-        for target_offset, slot_size, patch_size, required_caps, code in patch_records:
-            entries += struct.pack(
-                "<IIIII",
-                target_offset,
-                slot_size,
-                patch_size,
-                required_caps,
-                shared_code_offsets[code],
-            )
-        patch_table = struct.pack(
-            "<QII", NOV_PATCH_MAGIC, count, NOV_PATCH_FORMAT_SHARED_CODE
+        entries += struct.pack(
+            "<IIIII",
+            level_caps,
+            variant_code_size,
+            variant_rx_offset,
+            chunk_count,
+            chunk_map_offset,
         )
-        patch_data = bytes(entries) + bytes(shared_code)
-        format_name = "shared-code"
-        bytes_saved = shared_code_savings - count * 4
-    else:
-        patches = bytearray()
-        for target_offset, slot_size, patch_size, required_caps, code in patch_records:
-            patches += struct.pack(
-                "<IIII", target_offset, slot_size, patch_size, required_caps
-            )
-            patches += code
-        patch_table = struct.pack("<QII", NOV_PATCH_MAGIC, count, 0)
-        patch_data = bytes(patches)
-        format_name = "inline"
-        bytes_saved = 0
+        total_image_size += variant_code_size
+        print(
+            f"[PACK] Variant level={level_name} code_size={variant_code_size} "
+            f"chunks={chunk_count} rx_offset=0x{variant_rx_offset:x}"
+        )
 
+    patch_table = struct.pack(
+        "<QII", NOV_PATCH_MAGIC, len(variant_specs), NOV_PATCH_FORMAT_VARIANT_IMAGES
+    )
+    patch_data = bytes(entries) + bytes(chunk_maps) + bytes(shared_code)
+    bytes_saved = total_image_size - len(shared_code) - len(chunk_maps)
     Path(out_path).write_bytes(bytes(base) + patch_table + patch_data)
     print(
         f"[PACK] Packed {out_path}: code_size={code_size}, "
-        f"patches={count}, format={format_name}, saved={bytes_saved} bytes"
+        f"variants={len(variant_specs)}, unique_chunks={len(shared_chunks)}, "
+        f"saved={bytes_saved} bytes"
     )
 
 
