@@ -29,4 +29,5 @@ static inline void arch_memory_barrier(void) {
 __attribute__((noreturn)) static inline void arch_halt_forever(void) {
     __asm__ volatile("cli");
     while(1) __asm__ volatile("hlt");
+    __builtin_unreachable();
 }
