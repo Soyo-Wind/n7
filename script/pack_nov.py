@@ -6,6 +6,7 @@ import sys
 
 HEADER_SIZE = 64
 NOV_PATCH_MAGIC = 0x4E4F56504E504348
+NOV_PATCH_FORMAT_SHARED_CODE = 1
 
 NOV_CAP_AVX2 = 1 << 0
 NOV_CAP_BMI1 = 1 << 1
@@ -133,7 +134,10 @@ def main() -> None:
         cap: (read_symbols(elf_p), raw_bytes) for cap, elf_p, raw_bytes in variant_specs
     }
 
-    patches = bytearray()
+    patch_records: list[tuple[int, int, int, int, bytes]] = []
+    shared_code_offsets: dict[bytes, int] = {}
+    shared_code = bytearray()
+    total_patch_code_size = 0
     count = 0
 
     for target_name, (base_addr, base_size, section) in base_symbols.items():
@@ -171,8 +175,13 @@ def main() -> None:
             if candidate_slot == previous_code:
                 continue
 
-            patches += struct.pack("<IIII", base_offset, slot_size, patch_size, level_caps)
-            patches += cand_code
+            patch_records.append(
+                (base_offset, slot_size, patch_size, level_caps, cand_code)
+            )
+            total_patch_code_size += patch_size
+            if cand_code not in shared_code_offsets:
+                shared_code_offsets[cand_code] = len(shared_code)
+                shared_code += cand_code
             count += 1
             print(
                 f"[PACK] Patch target={target_name} "
@@ -181,11 +190,40 @@ def main() -> None:
             )
             previous_code = candidate_slot
 
-    patch_table = struct.pack("<QII", NOV_PATCH_MAGIC, count, 0)
-    Path(out_path).write_bytes(bytes(base) + patch_table + bytes(patches))
+    shared_code_savings = total_patch_code_size - len(shared_code)
+    if shared_code_savings > count * 4:
+        entries = bytearray()
+        for target_offset, slot_size, patch_size, required_caps, code in patch_records:
+            entries += struct.pack(
+                "<IIIII",
+                target_offset,
+                slot_size,
+                patch_size,
+                required_caps,
+                shared_code_offsets[code],
+            )
+        patch_table = struct.pack(
+            "<QII", NOV_PATCH_MAGIC, count, NOV_PATCH_FORMAT_SHARED_CODE
+        )
+        patch_data = bytes(entries) + bytes(shared_code)
+        format_name = "shared-code"
+        bytes_saved = shared_code_savings - count * 4
+    else:
+        patches = bytearray()
+        for target_offset, slot_size, patch_size, required_caps, code in patch_records:
+            patches += struct.pack(
+                "<IIII", target_offset, slot_size, patch_size, required_caps
+            )
+            patches += code
+        patch_table = struct.pack("<QII", NOV_PATCH_MAGIC, count, 0)
+        patch_data = bytes(patches)
+        format_name = "inline"
+        bytes_saved = 0
+
+    Path(out_path).write_bytes(bytes(base) + patch_table + patch_data)
     print(
         f"[PACK] Packed {out_path}: code_size={code_size}, "
-        f"patches={count}, backward-compatible=yes"
+        f"patches={count}, format={format_name}, saved={bytes_saved} bytes"
     )
 
 

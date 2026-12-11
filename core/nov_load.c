@@ -115,47 +115,89 @@ static bool nov_apply_patches(uint8_t *code, size_t code_size, const uint8_t *fi
     uint32_t cpu_caps = nov_cpu_caps();
     uint32_t applied_count = 0;
 
-    if ((size_t)table->count > (remaining_file - sizeof(nov_patch_table_t)) / sizeof(nov_patch_entry_t)) {
+    if (table->format != 0 && table->format != NOV_PATCH_FORMAT_SHARED_CODE) {
+        serial_puts("[NOV:ERR]   Driver '"); serial_puts(driver_name);
+        serial_puts("': Unsupported patch table format\n");
+        return false;
+    }
+
+    bool shared_code_format = table->format == NOV_PATCH_FORMAT_SHARED_CODE;
+    const uint8_t *shared_code = NULL;
+    size_t shared_code_size = 0;
+    size_t entry_size = shared_code_format
+        ? sizeof(nov_patch_shared_entry_t)
+        : sizeof(nov_patch_entry_t);
+
+    if ((size_t)table->count > (remaining_file - sizeof(nov_patch_table_t)) / entry_size) {
         serial_puts("[NOV:ERR]   Driver '"); serial_puts(driver_name);
         serial_puts("': Patch count exceeds file size\n");
         return false;
     }
 
+    if (shared_code_format) {
+        size_t entries_size = (size_t)table->count * entry_size;
+        shared_code = cursor + entries_size;
+        shared_code_size = (size_t)(end - shared_code);
+    }
+
     for (uint32_t i = 0; i < table->count; i++) {
-        if ((size_t)(end - cursor) < sizeof(nov_patch_entry_t)) {
-            serial_puts("[NOV:ERR]   Driver '"); serial_puts(driver_name);
-            serial_puts("': Truncated patch entry\n");
-            return false;
+        uint32_t target_offset;
+        uint32_t slot_size;
+        uint32_t patch_size;
+        uint32_t required_caps;
+        const uint8_t *patch_code;
+
+        if (shared_code_format) {
+            const nov_patch_shared_entry_t *entry =
+                (const nov_patch_shared_entry_t *)(cursor + (size_t)i * entry_size);
+            target_offset = entry->target_offset;
+            slot_size = entry->slot_size;
+            patch_size = entry->patch_size;
+            required_caps = entry->required_caps;
+
+            if ((size_t)entry->code_offset > shared_code_size ||
+                (size_t)patch_size > shared_code_size - entry->code_offset) {
+                serial_puts("[NOV:ERR]   Driver '"); serial_puts(driver_name);
+                serial_puts("': Patch code reference outside shared data\n");
+                return false;
+            }
+            patch_code = shared_code + entry->code_offset;
+        } else {
+            const nov_patch_entry_t *entry = (const nov_patch_entry_t *)cursor;
+            cursor += sizeof(nov_patch_entry_t);
+            target_offset = entry->target_offset;
+            slot_size = entry->slot_size;
+            patch_size = entry->patch_size;
+            required_caps = entry->required_caps;
+
+            if ((size_t)patch_size > (size_t)(end - cursor)) {
+                serial_puts("[NOV:ERR]   Driver '"); serial_puts(driver_name);
+                serial_puts("': Truncated patch code\n");
+                return false;
+            }
+            patch_code = cursor;
+            cursor += patch_size;
         }
 
-        const nov_patch_entry_t *entry = (const nov_patch_entry_t *)cursor;
-        cursor += sizeof(nov_patch_entry_t);
-
-        if (entry->slot_size == 0 || entry->slot_size > NOV_PATCH_SLOT_SIZE ||
-            entry->patch_size > entry->slot_size) {
+        if (slot_size == 0 || slot_size > NOV_PATCH_SLOT_SIZE ||
+            patch_size > slot_size) {
             serial_puts("[NOV:ERR]   Driver '"); serial_puts(driver_name);
             serial_puts("': Invalid patch slot\n");
             return false;
         }
-        if ((size_t)entry->patch_size > (size_t)(end - cursor)) {
-            serial_puts("[NOV:ERR]   Driver '"); serial_puts(driver_name);
-            serial_puts("': Truncated patch code\n");
-            return false;
-        }
-        if (entry->target_offset > code_size || entry->slot_size > code_size - entry->target_offset) {
+        if (target_offset > code_size || slot_size > code_size - target_offset) {
             serial_puts("[NOV:ERR]   Driver '"); serial_puts(driver_name);
             serial_puts("': Patch outside driver code\n");
             return false;
         }
 
-        if ((cpu_caps & entry->required_caps) == entry->required_caps) {
-            plat_memcpy(code + entry->target_offset, cursor, entry->patch_size);
-            for (uint32_t n = entry->patch_size; n < entry->slot_size; n++) {
-                code[entry->target_offset + n] = NOV_PATCH_NOP;
+        if ((cpu_caps & required_caps) == required_caps) {
+            plat_memcpy(code + target_offset, patch_code, patch_size);
+            for (uint32_t n = patch_size; n < slot_size; n++) {
+                code[target_offset + n] = NOV_PATCH_NOP;
             }
             applied_count++;
         }
-        cursor += entry->patch_size;
     }
 
     if(applied_count != 0) {
