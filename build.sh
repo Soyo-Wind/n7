@@ -72,7 +72,7 @@ build_drivers() {
             pack_args+=("${prefix}.elf" "${prefix}.raw")
         done
 
-        "${PYTHON}" script/pack_nov.py "${pack_args[@]}" "${BUILD_DIR}/${label}.nov" "${tag}" 64
+        "${PYTHON}" script/pack_nov.py "${pack_args[@]}" "${BUILD_DIR}/${label}.nov" "${tag}"
     done < drvlist
 }
 
