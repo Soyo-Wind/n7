@@ -23,11 +23,10 @@ CAP_V3 = CAP_V2 | NOV_CAP_X86_64_V3
 CAP_V4 = CAP_V3 | NOV_CAP_X86_64_V4
 
 LEVELS = (
-    (CAP_V2, "x86-64-v2"),
-    (CAP_V3, "x86-64-v3"),
-    (CAP_V4, "x86-64-v4"),
+    (CAP_V2, "x86-64-v2", "_v2"),
+    (CAP_V3, "x86-64-v3", "_v3"),
+    (CAP_V4, "x86-64-v4", "_v4"),
 )
-SUFFIXES = ("_v2", "_v3", "_v4")
 
 
 def read_symbols(elf_path: Path) -> dict[str, tuple[int, int]]:
@@ -49,6 +48,7 @@ def load_raw(path: Path, label: str) -> bytes:
 
 def find_candidate(
     target_name: str,
+    level_suffix: str,
     base_size: int,
     base_offset: int,
     code_size: int,
@@ -56,10 +56,9 @@ def find_candidate(
     symbols: dict[str, tuple[int, int]],
     variant_raw: bytes,
 ) -> tuple[bytes, int, str] | None:
-    candidate_name = next(
-        (target_name + s for s in SUFFIXES if (target_name + s) in symbols),
-        None,
-    )
+    # サフィックス付き（例: a_v2）を優先し、なければ同名シンボル（例: a）へフォールバック
+    candidate_names = (target_name + level_suffix, target_name)
+    candidate_name = next((name for name in candidate_names if name in symbols), None)
     if candidate_name is None:
         return None
 
@@ -136,10 +135,11 @@ def main() -> None:
         base_start = HEADER_SIZE + base_offset
         previous_code = bytes(base[base_start : base_start + base_slice_len])
 
-        for level_caps, level_name in LEVELS:
+        for level_caps, level_name, level_suffix in LEVELS:
             symbols, variant_raw = variants_by_cap[level_caps]
             candidate = find_candidate(
                 target_name,
+                level_suffix,
                 base_size,
                 base_offset,
                 code_size,
