@@ -2,13 +2,13 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-static inline uint16_t port_in16(uint16_t port) {
+static inline uint16_t arch_port_in16(uint16_t port) {
     uint16_t val;
     __asm__ volatile("inw %1, %0" : "=a"(val) : "Nd"(port));
     return val;
 }
 
-static inline void port_out16(uint16_t port, uint16_t val) {
+static inline void arch_port_out16(uint16_t port, uint16_t val) {
     __asm__ volatile("outw %0, %1" : : "a"(val), "Nd"(port));
 }
 
