@@ -208,7 +208,6 @@ static bool nov_apply_patches(uint8_t *code, size_t code_capacity,
     const uint8_t *cursor = table_start + sizeof(nov_patch_table_t);
     const uint8_t *end = file_end;
     uint32_t cpu_caps = nov_cpu_caps();
-    uint32_t applied_count = 0;
 
     if (table->format == NOV_PATCH_FORMAT_VARIANT_IMAGES) {
         size_t entries_size = (size_t)table->count * sizeof(nov_patch_image_entry_t);
@@ -340,7 +339,6 @@ static bool nov_apply_patches(uint8_t *code, size_t code_capacity,
                 for (uint32_t n = patch_size; n < slot_size; n++) {
                     code[target_offset + n] = NOV_PATCH_NOP;
                 }
-                applied_count++;
             }
         }
     }
