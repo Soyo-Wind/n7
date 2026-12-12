@@ -25,6 +25,8 @@ jobs:
           chmod +x build.sh
           ./build.sh build
       - name: Run
+        env:
+          OBJCOPY: llvm-objcopy-22
         run: |
           echo 'cpu normal'
           ./build.sh run
