@@ -332,8 +332,6 @@ static bool nov_apply_patches(uint8_t *code, size_t code_capacity,
             }
             *active_code_size = selected->code_size;
             *active_rx_offset = selected->rx_offset;
-            serial_puts("[JII:INFO]  Optimize '");
-            serial_puts(driver_name); serial_puts("'\n");
         }
     } else if (table->format == NOV_PATCH_FORMAT_COMPACT_VARIANT_IMAGES) {
         size_t entries_size =
@@ -438,8 +436,6 @@ static bool nov_apply_patches(uint8_t *code, size_t code_capacity,
             }
             *active_code_size = selected->code_size;
             *active_rx_offset = selected->rx_offset;
-            serial_puts("[JII:INFO]  Optimize '");
-            serial_puts(driver_name); serial_puts("'\n");
         }
     } else {
         bool shared_code_format = table->format == NOV_PATCH_FORMAT_SHARED_CODE;
@@ -630,7 +626,7 @@ _Noreturn void nov_boot_and_jump(uintptr_t dram_base, uintptr_t dram_limit,
     serial_puts(" - "); serial_put_hex(dram_limit);
     serial_puts(" (drivers="); serial_put_dec(driver_count); serial_puts(")\n");
 
-    serial_puts("[JII:INFO]  SSE: ");
+    serial_puts("SSE: ");
     switch (get_sse_version()) {
         case SSE_VER_NONE: serial_puts("disable\n"); break;
         case SSE_VER_1: serial_puts("SSE\n"); break;
@@ -642,7 +638,7 @@ _Noreturn void nov_boot_and_jump(uintptr_t dram_base, uintptr_t dram_limit,
         default: serial_puts("Unknown\n[JII:EXC] Failure to check SSE version\n"); arch_halt_forever();
     }
 
-    serial_puts("[JII:INFO]  AVX: ");
+    serial_puts("AVX: ");
     switch (get_avx_version()) {
         case AVX_VER_NONE: serial_puts("disable\n"); break;
         case AVX_VER_1: serial_puts("AVX\n"); break;
@@ -651,7 +647,7 @@ _Noreturn void nov_boot_and_jump(uintptr_t dram_base, uintptr_t dram_limit,
         default: serial_puts("Unknown\n[JII:EXC] Failure to check AVX version\n"); arch_halt_forever();
     }
 
-    serial_puts("[JII:INFO]  x86-64 level: ");
+    serial_puts("x86-64 level: ");
     switch (get_x86_64_level()) {
         case X86_64_VER_V1: serial_puts("v1\n"); break;
         case X86_64_VER_V2: serial_puts("v2\n"); break;
