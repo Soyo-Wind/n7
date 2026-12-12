@@ -390,9 +390,6 @@ static bool nov_apply_patches(uint8_t *code, size_t code_capacity,
             }
             *active_code_size = selected->code_size;
             *active_rx_offset = selected->rx_offset;
-        } else {
-            serial_puts("[NOV:WARN]  No matching variant for '");
-            serial_puts(driver_name); serial_puts("'\n");
         }
     } else if (table->format == NOV_PATCH_FORMAT_VARIANT_IMAGES) {
         size_t entries_size = (size_t)table->count * sizeof(nov_patch_image_entry_t);
