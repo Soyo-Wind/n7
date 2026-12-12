@@ -4,9 +4,11 @@ set -euo pipefail
 : "${CC:=clang}"
 : "${LD:=ld.lld}"
 : "${OBJCOPY:=llvm-objcopy}"
+: "${OBJDUMP:=llvm-objdump-22}"
 : "${PYTHON:=python3}"
 : "${QEMU:=qemu-system-x86_64}"
 : "${ARCH:=amd64}"
+export OBJDUMP
 
 BUILD_DIR="build"
 QEMUARGS="${2:--cpu qemu64}"
@@ -16,7 +18,7 @@ DRV_LD="${ARCH}/nov_driver.ld"
 ASFLAGS_COMMON=(--target="${TARGET}" -std=c99 -Wall -Wextra -Iheader -I"${ARCH}")
 CFLAGS_COMMON=("${ASFLAGS_COMMON[@]}" -ffreestanding -fno-builtin -fno-stack-protector -mno-red-zone -fno-asynchronous-unwind-tables -Icore)
 
-CFLAGS_DRV_BASE=("${CFLAGS_COMMON[@]}" -O3 -flto=thin -DNDEBUG -march=x86-64 -fPIC -fno-plt)
+CFLAGS_DRV_BASE=("${CFLAGS_COMMON[@]}" -O2 -flto=thin -DNDEBUG -march=x86-64 -fPIC -fno-plt)
 CFLAGS_DRV_V2=("${CFLAGS_DRV_BASE[@]/-march=x86-64/-march=x86-64-v2}" -DNOV_TARGET_V2)
 CFLAGS_DRV_V3=("${CFLAGS_DRV_BASE[@]/-march=x86-64/-march=x86-64-v3}" -DNOV_TARGET_V2)
 CFLAGS_DRV_V4=("${CFLAGS_DRV_BASE[@]/-march=x86-64/-march=x86-64-v4}" -DNOV_TARGET_V2)
@@ -47,7 +49,9 @@ clean() {
 
 link_driver_variant() {
     local obj="$1" base_out="$2"
-    "${LD}" -e 0 -T "${DRV_LD}" -nostdlib --no-dynamic-linker "${obj}" -o "${base_out}.elf"
+    "${LD}" -e 0 -T "${DRV_LD}" -nostdlib --no-dynamic-linker \
+        --build-id=none \
+        "${obj}" -o "${base_out}.elf"
     "${OBJCOPY}" -O binary "${base_out}.elf" "${base_out}.raw"
 }
 

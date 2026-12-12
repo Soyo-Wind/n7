@@ -113,68 +113,142 @@ static bool nov_patch_code_capacity(const uint8_t *table_start, size_t remaining
         *out_capacity = base_code_size;
         return true;
     }
-    if (table->format != NOV_PATCH_FORMAT_VARIANT_IMAGES) {
+    if (table->format != NOV_PATCH_FORMAT_VARIANT_IMAGES &&
+        table->format != NOV_PATCH_FORMAT_COMPACT_VARIANT_IMAGES &&
+        table->format != NOV_PATCH_FORMAT_FUNCTION_BLOCKS) {
         serial_puts("[NOV:ERR]   Driver '"); serial_puts(driver_name);
         serial_puts("': Unsupported patch table format\n");
         return false;
     }
 
     size_t entries_available = remaining_file - sizeof(nov_patch_table_t);
+    size_t entry_size = table->format != NOV_PATCH_FORMAT_VARIANT_IMAGES
+        ? sizeof(nov_patch_compact_image_entry_t)
+        : sizeof(nov_patch_image_entry_t);
+    size_t map_width;
+    if (table->format == NOV_PATCH_FORMAT_FUNCTION_BLOCKS) {
+        map_width = sizeof(nov_patch_function_block_ref_t);
+    } else if (table->format == NOV_PATCH_FORMAT_COMPACT_VARIANT_IMAGES) {
+        map_width = sizeof(uint16_t);
+    } else {
+        map_width = sizeof(uint32_t);
+    }
     if (table->count == 0 ||
-        (size_t)table->count > entries_available / sizeof(nov_patch_image_entry_t)) {
+        (size_t)table->count > entries_available / entry_size) {
         serial_puts("[NOV:ERR]   Driver '"); serial_puts(driver_name);
         serial_puts("': Invalid variant image count\n");
         return false;
     }
 
     const uint8_t *entries_start = table_start + sizeof(nov_patch_table_t);
-    size_t entries_size = (size_t)table->count * sizeof(nov_patch_image_entry_t);
+    size_t entries_size = (size_t)table->count * entry_size;
     size_t maps_available = entries_available - entries_size;
     size_t total_chunks = 0;
     size_t capacity = base_code_size;
 
     for (uint32_t i = 0; i < table->count; i++) {
-        const nov_patch_image_entry_t *entry =
-            (const nov_patch_image_entry_t *)(entries_start +
-                                               (size_t)i * sizeof(*entry));
-        size_t expected_chunks =
-            ((size_t)entry->code_size + NOV_PATCH_IMAGE_CHUNK_SIZE - 1) /
-            NOV_PATCH_IMAGE_CHUNK_SIZE;
-        if (entry->code_size == 0 || entry->rx_offset >= entry->code_size ||
-            entry->chunk_count != expected_chunks ||
-            (size_t)entry->chunk_count > maps_available / sizeof(uint32_t) - total_chunks) {
+        uint32_t code_size;
+        uint32_t rx_offset;
+        uint32_t chunk_count;
+        if (table->format != NOV_PATCH_FORMAT_VARIANT_IMAGES) {
+            const nov_patch_compact_image_entry_t *entry =
+                (const nov_patch_compact_image_entry_t *)(entries_start +
+                                                           (size_t)i * entry_size);
+            code_size = entry->code_size;
+            rx_offset = entry->rx_offset;
+            chunk_count = entry->chunk_count;
+        } else {
+            const nov_patch_image_entry_t *entry =
+                (const nov_patch_image_entry_t *)(entries_start +
+                                                   (size_t)i * entry_size);
+            code_size = entry->code_size;
+            rx_offset = entry->rx_offset;
+            chunk_count = entry->chunk_count;
+        }
+        bool invalid_count;
+        if (table->format == NOV_PATCH_FORMAT_FUNCTION_BLOCKS) {
+            invalid_count = chunk_count == 0;
+        } else {
+            size_t expected_chunks =
+                ((size_t)code_size + NOV_PATCH_IMAGE_CHUNK_SIZE - 1) /
+                NOV_PATCH_IMAGE_CHUNK_SIZE;
+            invalid_count = chunk_count != expected_chunks;
+        }
+        if (code_size == 0 || rx_offset >= code_size || invalid_count ||
+            total_chunks > maps_available / map_width ||
+            (size_t)chunk_count > maps_available / map_width - total_chunks) {
             serial_puts("[NOV:ERR]   Driver '"); serial_puts(driver_name);
             serial_puts("': Invalid variant image metadata\n");
             return false;
         }
-        total_chunks += entry->chunk_count;
-        if (entry->code_size > capacity) capacity = entry->code_size;
+        total_chunks += chunk_count;
+        if (code_size > capacity) capacity = code_size;
     }
 
-    size_t maps_size = total_chunks * sizeof(uint32_t);
+    size_t maps_size = total_chunks * map_width;
     size_t shared_code_size = maps_available - maps_size;
     const uint8_t *maps_start = entries_start + entries_size;
 
     for (uint32_t i = 0; i < table->count; i++) {
-        const nov_patch_image_entry_t *entry =
-            (const nov_patch_image_entry_t *)(entries_start +
-                                               (size_t)i * sizeof(*entry));
-        size_t map_size = (size_t)entry->chunk_count * sizeof(uint32_t);
-        if ((size_t)entry->chunk_map_offset > maps_size ||
-            map_size > maps_size - entry->chunk_map_offset) {
+        uint32_t code_size;
+        uint32_t chunk_count;
+        uint32_t chunk_map_offset;
+        if (table->format != NOV_PATCH_FORMAT_VARIANT_IMAGES) {
+            const nov_patch_compact_image_entry_t *entry =
+                (const nov_patch_compact_image_entry_t *)(entries_start +
+                                                           (size_t)i * entry_size);
+            code_size = entry->code_size;
+            chunk_count = entry->chunk_count;
+            chunk_map_offset = (uint32_t)entry->chunk_map_offset * map_width;
+        } else {
+            const nov_patch_image_entry_t *entry =
+                (const nov_patch_image_entry_t *)(entries_start +
+                                                   (size_t)i * entry_size);
+            code_size = entry->code_size;
+            chunk_count = entry->chunk_count;
+            chunk_map_offset = entry->chunk_map_offset;
+        }
+        size_t map_size = (size_t)chunk_count * map_width;
+        if (chunk_map_offset > maps_size ||
+            map_size > maps_size - chunk_map_offset) {
             serial_puts("[NOV:ERR]   Driver '"); serial_puts(driver_name);
             serial_puts("': Variant chunk map outside metadata\n");
             return false;
         }
 
-        const uint8_t *chunk_map = maps_start + entry->chunk_map_offset;
-        for (uint32_t n = 0; n < entry->chunk_count; n++) {
-            uint32_t chunk_offset;
-            plat_memcpy(&chunk_offset, chunk_map + (size_t)n * sizeof(chunk_offset),
-                        sizeof(chunk_offset));
+        const uint8_t *chunk_map = maps_start + chunk_map_offset;
+        if (table->format == NOV_PATCH_FORMAT_FUNCTION_BLOCKS) {
+            size_t image_size = 0;
+            for (uint32_t n = 0; n < chunk_count; n++) {
+                nov_patch_function_block_ref_t ref;
+                plat_memcpy(&ref, chunk_map + (size_t)n * map_width,
+                            sizeof(ref));
+                if (ref.size == 0 ||
+                    image_size > code_size ||
+                    ref.size > code_size - image_size ||
+                    (size_t)ref.code_offset > shared_code_size ||
+                    (size_t)ref.size > shared_code_size - ref.code_offset) {
+                    serial_puts("[NOV:ERR]   Driver '"); serial_puts(driver_name);
+                    serial_puts("': Invalid function block reference\n");
+                    return false;
+                }
+                image_size += ref.size;
+            }
+            if (image_size != code_size) {
+                serial_puts("[NOV:ERR]   Driver '"); serial_puts(driver_name);
+                serial_puts("': Function blocks do not cover variant image\n");
+                return false;
+            }
+            continue;
+        }
+
+        for (uint32_t n = 0; n < chunk_count; n++) {
+            uint32_t chunk_offset = 0;
+            plat_memcpy(&chunk_offset, chunk_map + (size_t)n * map_width,
+                        map_width);
             size_t code_offset = chunk_offset;
             size_t image_offset = (size_t)n * NOV_PATCH_IMAGE_CHUNK_SIZE;
-            size_t chunk_size = (size_t)entry->code_size - image_offset;
+            size_t chunk_size = (size_t)code_size - image_offset;
             if (chunk_size > NOV_PATCH_IMAGE_CHUNK_SIZE) {
                 chunk_size = NOV_PATCH_IMAGE_CHUNK_SIZE;
             }
@@ -209,7 +283,115 @@ static bool nov_apply_patches(uint8_t *code, size_t code_capacity,
     const uint8_t *end = file_end;
     uint32_t cpu_caps = nov_cpu_caps();
 
-    if (table->format == NOV_PATCH_FORMAT_VARIANT_IMAGES) {
+    if (table->format == NOV_PATCH_FORMAT_FUNCTION_BLOCKS) {
+        size_t entries_size =
+            (size_t)table->count * sizeof(nov_patch_compact_image_entry_t);
+        const uint8_t *entries_start = cursor;
+        const uint8_t *maps_start = entries_start + entries_size;
+        size_t total_blocks = 0;
+
+        for (uint32_t i = 0; i < table->count; i++) {
+            const nov_patch_compact_image_entry_t *entry =
+                (const nov_patch_compact_image_entry_t *)(entries_start +
+                                                           (size_t)i * sizeof(*entry));
+            total_blocks += entry->chunk_count;
+        }
+
+        const uint8_t *shared_code =
+            maps_start + total_blocks * sizeof(nov_patch_function_block_ref_t);
+        const nov_patch_compact_image_entry_t *selected = NULL;
+        unsigned selected_caps = 0;
+        for (uint32_t i = 0; i < table->count; i++) {
+            const nov_patch_compact_image_entry_t *entry =
+                (const nov_patch_compact_image_entry_t *)(entries_start +
+                                                           (size_t)i * sizeof(*entry));
+            if ((cpu_caps & entry->required_caps) != entry->required_caps) continue;
+
+            unsigned caps_count = 0;
+            for (uint32_t caps = entry->required_caps; caps != 0; caps >>= 1) {
+                caps_count += caps & 1U;
+            }
+            if (!selected || caps_count > selected_caps) {
+                selected = entry;
+                selected_caps = caps_count;
+            }
+        }
+
+        if (selected) {
+            const uint8_t *block_map =
+                maps_start + (size_t)selected->chunk_map_offset *
+                                 sizeof(nov_patch_function_block_ref_t);
+            size_t image_offset = 0;
+            for (uint32_t i = 0; i < selected->chunk_count; i++) {
+                nov_patch_function_block_ref_t ref;
+                plat_memcpy(&ref,
+                            block_map + (size_t)i * sizeof(ref),
+                            sizeof(ref));
+                plat_memcpy(code + image_offset,
+                            shared_code + ref.code_offset,
+                            ref.size);
+                image_offset += ref.size;
+            }
+            *active_code_size = selected->code_size;
+            *active_rx_offset = selected->rx_offset;
+            serial_puts("[JII:INFO]  Optimize '");
+            serial_puts(driver_name); serial_puts("'\n");
+        }
+    } else if (table->format == NOV_PATCH_FORMAT_COMPACT_VARIANT_IMAGES) {
+        size_t entries_size =
+            (size_t)table->count * sizeof(nov_patch_compact_image_entry_t);
+        const uint8_t *entries_start = cursor;
+        const uint8_t *maps_start = entries_start + entries_size;
+        size_t total_chunks = 0;
+
+        for (uint32_t i = 0; i < table->count; i++) {
+            const nov_patch_compact_image_entry_t *entry =
+                (const nov_patch_compact_image_entry_t *)(entries_start +
+                                                           (size_t)i * sizeof(*entry));
+            total_chunks += entry->chunk_count;
+        }
+
+        const uint8_t *shared_code = maps_start + total_chunks * sizeof(uint16_t);
+        const nov_patch_compact_image_entry_t *selected = NULL;
+        unsigned selected_caps = 0;
+        for (uint32_t i = 0; i < table->count; i++) {
+            const nov_patch_compact_image_entry_t *entry =
+                (const nov_patch_compact_image_entry_t *)(entries_start +
+                                                           (size_t)i * sizeof(*entry));
+            if ((cpu_caps & entry->required_caps) != entry->required_caps) continue;
+
+            unsigned caps_count = 0;
+            for (uint32_t caps = entry->required_caps; caps != 0; caps >>= 1) {
+                caps_count += caps & 1U;
+            }
+            if (!selected || caps_count > selected_caps) {
+                selected = entry;
+                selected_caps = caps_count;
+            }
+        }
+
+        if (selected) {
+            const uint8_t *chunk_map =
+                maps_start + (size_t)selected->chunk_map_offset * sizeof(uint16_t);
+            size_t image_offset = 0;
+            for (uint32_t i = 0; i < selected->chunk_count; i++) {
+                uint16_t chunk_offset;
+                plat_memcpy(&chunk_offset,
+                            chunk_map + (size_t)i * sizeof(chunk_offset),
+                            sizeof(chunk_offset));
+                size_t chunk_size = (size_t)selected->code_size - image_offset;
+                if (chunk_size > NOV_PATCH_IMAGE_CHUNK_SIZE) {
+                    chunk_size = NOV_PATCH_IMAGE_CHUNK_SIZE;
+                }
+                plat_memcpy(code + image_offset,
+                            shared_code + chunk_offset,
+                            chunk_size);
+                image_offset += chunk_size;
+            }
+            *active_code_size = selected->code_size;
+            *active_rx_offset = selected->rx_offset;
+        }
+    } else if (table->format == NOV_PATCH_FORMAT_VARIANT_IMAGES) {
         size_t entries_size = (size_t)table->count * sizeof(nov_patch_image_entry_t);
         const uint8_t *entries_start = cursor;
         const uint8_t *maps_start = entries_start + entries_size;
