@@ -25,6 +25,7 @@ jobs:
           chmod +x build.sh
           ./build.sh build
       - name: Run
+        run: |
           echo 'cpu normal'
           ./build.sh run
           echo 'cpu max'
