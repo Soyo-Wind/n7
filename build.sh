@@ -11,6 +11,7 @@ set -euo pipefail
 export OBJDUMP
 
 BUILD_DIR="build"
+BUILD_DRV="${BUILD_DIR}/driver"
 QEMUARGS="${2:--cpu qemu64}"
 TARGET="x86_64-none-elf"
 DRV_LD="${ARCH}/nov_driver.ld"
@@ -56,6 +57,7 @@ link_driver_variant() {
 }
 
 build_drivers() {
+    mkdir -p "${BUILD_DRV}"
     echo "[1/3] Building driver images"
     while IFS=: read -r type src label tag; do
         [[ -z "${type}" || "${type}" == \#* ]] && continue
@@ -63,21 +65,23 @@ build_drivers() {
         echo "[BUILD] Building ${place}"
 
         if [[ "${type}" == "c" ]]; then
-            "${CC}" "${CFLAGS_DRV_BASE[@]}" -c "${place}" -o "${BUILD_DIR}/${label}_base.o"
-            "${CC}" "${CFLAGS_DRV_V2[@]}"   -c "${place}" -o "${BUILD_DIR}/${label}_v2.o"
-            "${CC}" "${CFLAGS_DRV_V3[@]}" -c "${place}" -o "${BUILD_DIR}/${label}_v3.o"
-            "${CC}" "${CFLAGS_DRV_V4[@]}" -c "${place}" -o "${BUILD_DIR}/${label}_v4.o"
+            "${CC}" "${CFLAGS_DRV_BASE[@]}" -c "${place}" -o "${BUILD_DRV}/${label}_base.o"
+            "${CC}" "${CFLAGS_DRV_V2[@]}"   -c "${place}" -o "${BUILD_DRV}/${label}_v2.o"
+            "${CC}" "${CFLAGS_DRV_V3[@]}" -c "${place}" -o "${BUILD_DRV}/${label}_v3.o"
+            "${CC}" "${CFLAGS_DRV_V4[@]}" -c "${place}" -o "${BUILD_DRV}/${label}_v4.o"
         fi
 
         local pack_args=()
         for level in base v2 v3 v4; do
-            local prefix="${BUILD_DIR}/${label}_${level}"
+            local prefix="${BUILD_DRV}/${label}_${level}"
             link_driver_variant "${prefix}.o" "${prefix}"
             pack_args+=("${prefix}.elf" "${prefix}.raw")
         done
 
-        "${PYTHON}" script/pack_nov.py "${pack_args[@]}" "${BUILD_DIR}/${label}.nov" "${tag}"
+        "${PYTHON}" script/pack_nov.py "${pack_args[@]}" "${BUILD_DRV}/${label}.nov" "${tag}"
     done < drvlist
+    rm "${BUILD_DRV}/*.raw"
+    rm "${BUILD_DRV}/*.elf"
 }
 
 build_loader_and_payload() {
