@@ -24,15 +24,17 @@ jobs:
         run: |
           chmod +x build.sh
           ./build.sh build
-      - name: Run
+      - name: Run normal
         env:
           OBJCOPY: llvm-objcopy-22
-        run: |
-          echo 'cpu normal'
-          ./build.sh run
-          echo "\ncpu max"
-          ./build.sh run "-cpu max"
-          ./build.sh rel
+        run: ./build.sh run
+      - name: Run max
+        env:
+          OBJCOPY: llvm-objcopy-22
+          QEMUARGS: "-cpu max"
+        run: ./build.sh run
+      - name: Organize build
+        run: ./build.sh rel
       - name: Upload
         uses: actions/upload-artifact@v7
         with:
