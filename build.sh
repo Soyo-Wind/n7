@@ -104,6 +104,7 @@ build_payload() {
 
     for src in "${c_payload[@]}"; do
         local obj="${BUILD_PAYLOAD}/$(basename "${src}").o"
+        echo "[BUILD] Compiling ${src}.c"
         "${CC}" "${CFLAGS_PAYLOAD[@]}" -c "${src}.c" -o "${obj}"
         OBJS+=("${obj}")
     done
@@ -117,12 +118,14 @@ build_loader() {
 
     for src in "${asm_srcs[@]}"; do
         local obj="${BUILD_LOAD}/$(basename "${src}.o")"
+        echo "[BUILD] Compiling ${src}.s"
         "${CC}" "${ASFLAGS_BOOT[@]}" -c "${src}.s" -o "${obj}"
         OBJS+=("${obj}")
     done
 
     for src in "${c_srcs[@]}"; do
         local obj="${BUILD_LOAD}/$(basename "${src}").o"
+        echo "[BUILD] Compiling ${src}.c"
         "${CC}" "${CFLAGS_BOOT[@]}" -c "${src}.c" -o "${obj}"
         OBJS+=("${obj}")
     done
