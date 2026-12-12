@@ -1,6 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+trans_arch_name() {
+    if [ $1 == "amd64" ]; then
+        echo "${ARCHT}"
+    else
+        echo $1
+    fi
+}
+
 : "${CC:=clang}"
 : "${LD:=ld.lld}"
 : "${OBJCOPY:=llvm-objcopy}"
@@ -10,22 +18,29 @@ set -euo pipefail
 : "${ARCH:=amd64}"
 export OBJDUMP
 
+ARCHT=$(trans_arch_name "${ARCH}")
 BUILD_DIR="build"
 BUILD_DRV="${BUILD_DIR}/driver"
+BUILD_NOV="${BUILD_DIR}/nov"
+BUILD_PAYLOAD="${BUILD_DIR}/payload"
 QEMUARGS="${2:--cpu qemu64}"
 TARGET="x86_64-none-elf"
 DRV_LD="${ARCH}/nov_driver.ld"
+OBJS=()
 
 ASFLAGS_COMMON=(--target="${TARGET}" -std=c99 -Wall -Wextra -Iheader -I"${ARCH}")
 CFLAGS_COMMON=("${ASFLAGS_COMMON[@]}" -ffreestanding -fno-builtin -fno-stack-protector -mno-red-zone -fno-asynchronous-unwind-tables -Icore)
 
-CFLAGS_DRV_BASE=("${CFLAGS_COMMON[@]}" -O2 -flto=thin -DNDEBUG -march=x86-64 -fPIC -fno-plt)
-CFLAGS_DRV_V2=("${CFLAGS_DRV_BASE[@]/-march=x86-64/-march=x86-64-v2}" -DNOV_TARGET_V2)
-CFLAGS_DRV_V3=("${CFLAGS_DRV_BASE[@]/-march=x86-64/-march=x86-64-v3}" -DNOV_TARGET_V2)
-CFLAGS_DRV_V4=("${CFLAGS_DRV_BASE[@]/-march=x86-64/-march=x86-64-v4}" -DNOV_TARGET_V2)
+CFLAGS_DRV_BASE=("${CFLAGS_COMMON[@]}" -O2 -flto=thin -DNDEBUG -march=${ARCHT} -fPIC -fno-plt)
+CFLAGS_DRV_V2=("${CFLAGS_DRV_BASE[@]/-march=${ARCHT}/-march=${ARCHT}-v2}" -DNOV_TARGET_V2)
+CFLAGS_DRV_V3=("${CFLAGS_DRV_BASE[@]/-march=${ARCHT}/-march=${ARCHT}-v3}" -DNOV_TARGET_V2)
+CFLAGS_DRV_V4=("${CFLAGS_DRV_BASE[@]/-march=${ARCHT}/-march=${ARCHT}-v4}" -DNOV_TARGET_V2)
 
-ASFLAGS_BOOT=("${ASFLAGS_COMMON[@]}" -march=x86-64 -fno-pic)
-CFLAGS_BOOT=("${CFLAGS_COMMON[@]}" -march=x86-64 -Oz -flto -ffunction-sections -fdata-sections -mcmodel=small -fno-pic)
+ASFLAGS_BOOT=("${ASFLAGS_COMMON[@]}" -march=${ARCHT} -fno-pic)
+CFLAGS_BOOT=("${CFLAGS_COMMON[@]}" -march=${ARCHT} -Oz -flto -ffunction-sections -fdata-sections -mcmodel=small -fno-pic)
+
+CFLAGS_PAYLOAD=("${CFLAGS_COMMON[@]}" -march=x86-46 -O3 -flto -ffunction-sections -fdata-sections -mcmodel=small -fno-pic)
+
 
 adjust() {
     echo "[ADJUST] Removing non-breaking spaces from source files..."
@@ -58,7 +73,7 @@ link_driver_variant() {
 
 build_drivers() {
     mkdir -p "${BUILD_DRV}"
-    echo "[1/3] Building driver images"
+    echo "[1/4] Building driver images"
     while IFS=: read -r type src label tag; do
         [[ -z "${type}" || "${type}" == \#* ]] && continue
         local place="driver/${src}"
@@ -83,29 +98,41 @@ build_drivers() {
     find "build/driver" -maxdepth 1 -type f ! -name "*.nov" -delete
 }
 
-build_loader_and_payload() {
-    echo "[2/3] Compiling loader and payload objects"
-    local asm_srcs=("${ARCH}/boot_entry.s" "${ARCH}/nov_trampoline.s")
-    local c_srcs=("${ARCH}/boot.c" "${ARCH}/mmu.c" "${ARCH}/console.c" "core/nov_load.c" "payload/main.c")
-    local objs=()
+build_payload() {
+    echo "[3/4] Compiling payload objects"
+    local c_payload=("payload/main.c")
+    for src in "${c_payload[@]}"; do
+        local name
+        name="$(basename "${src%.c}")"
+        local obj="${BUILD_PAYLOAD}/${name}.o"
+        "${CC}" "${CFLAGS_PAYLOAD[@]}" -c "${src}" -o "${obj}"
+        OBJS+=("${obj}")
+    done
+}
+
+build_loader() {
+    echo "[2/4] Compiling loader objects"
+    local asm_srcs=("${ARCH}/boot_entry" "${ARCH}/nov_trampoline")
+    local c_srcs=("${ARCH}/boot" "${ARCH}/mmu" "${ARCH}/console" "core/nov_load")
+
+    mkdir -p "${BUILD_NOV}"
 
     for src in "${asm_srcs[@]}"; do
-        local obj="${BUILD_DIR}/$(basename "${src%.s}.o")"
-        "${CC}" "${ASFLAGS_BOOT[@]}" -c "${src}" -o "${obj}"
-        objs+=("${obj}")
+        local obj="${BUILD_NOV}/$(basename "${src}.o")"
+        "${CC}" "${ASFLAGS_BOOT[@]}" -c "${src}.s" -o "${obj}"
+        OBJS+=("${obj}")
     done
 
     for src in "${c_srcs[@]}"; do
-        local name
-        name="$(basename "${src%.c}")"
-        [[ "${name}" == "main" ]] && name="payload"
-        local obj="${BUILD_DIR}/${name}.o"
-        "${CC}" "${CFLAGS_BOOT[@]}" -c "${src}" -o "${obj}"
-        objs+=("${obj}")
+        local obj="${BUILD_NOV}/$(basename "${src}").o"
+        "${CC}" "${CFLAGS_BOOT[@]}" -c "${src}.c" -o "${obj}"
+        OBJS+=("${obj}")
     done
+}
 
-    echo "[3/3] Linking final image: ${BUILD_DIR}/nov_boot.elf"
-    "${LD}" --gc-sections -T "${ARCH}/linker.ld" -nostdlib "${objs[@]}" -o "${BUILD_DIR}/nov_boot.elf"
+link_image() {
+    echo "[4/4] Linking final image: ${BUILD_DIR}/nov_boot.elf"
+    "${LD}" --gc-sections -T "${ARCH}/linker.ld" -nostdlib "${OBJS[@]}" -o "${BUILD_DIR}/nov_boot.elf"
 
     local human_size byte_size
     human_size=$(ls -lh "${BUILD_DIR}/nov_boot.elf" | awk '{print $5}')
@@ -116,7 +143,9 @@ build_loader_and_payload() {
 build() {
     mkdir -p "${BUILD_DIR}"
     build_drivers
-    build_loader_and_payload
+    build_loader
+    build_payload
+    link_image
 }
 
 run() {
