@@ -21,7 +21,7 @@ export OBJDUMP
 ARCHT=$(trans_arch_name "${ARCH}")
 BUILD_DIR="build"
 BUILD_DRV="${BUILD_DIR}/driver"
-BUILD_NOV="${BUILD_DIR}/nov"
+BUILD_LOAD="${BUILD_DIR}/nov"
 BUILD_PAYLOAD="${BUILD_DIR}/payload"
 QEMUARGS="${2:--cpu qemu64}"
 TARGET="x86_64-none-elf"
@@ -72,8 +72,8 @@ link_driver_variant() {
 }
 
 build_drivers() {
-    mkdir -p "${BUILD_DRV}"
     echo "[1/4] Building driver images"
+    mkdir -p "${BUILD_DRV}"
     while IFS=: read -r type src label tag; do
         [[ -z "${type}" || "${type}" == \#* ]] && continue
         local place="driver/${src}"
@@ -95,36 +95,34 @@ build_drivers() {
 
         "${PYTHON}" script/pack_nov.py "${pack_args[@]}" "${BUILD_DRV}/${label}.nov" "${tag}"
     done < drvlist
-    find "build/driver" -maxdepth 1 -type f ! -name "*.nov" -delete
 }
 
 build_payload() {
     echo "[3/4] Compiling payload objects"
-    local c_payload=("payload/main.c")
+    mkdir -p "${BUILD_PAYLOAD}"
+    local c_payload=("payload/main")
+
     for src in "${c_payload[@]}"; do
-        local name
-        name="$(basename "${src%.c}")"
-        local obj="${BUILD_PAYLOAD}/${name}.o"
-        "${CC}" "${CFLAGS_PAYLOAD[@]}" -c "${src}" -o "${obj}"
+        local obj="${BUILD_PAYLOAD}/$(basename "${src}").o"
+        "${CC}" "${CFLAGS_PAYLOAD[@]}" -c "${src}.c" -o "${obj}"
         OBJS+=("${obj}")
     done
 }
 
 build_loader() {
     echo "[2/4] Compiling loader objects"
+    mkdir -p "${BUILD_LOAD}"
     local asm_srcs=("${ARCH}/boot_entry" "${ARCH}/nov_trampoline")
     local c_srcs=("${ARCH}/boot" "${ARCH}/mmu" "${ARCH}/console" "core/nov_load")
 
-    mkdir -p "${BUILD_NOV}"
-
     for src in "${asm_srcs[@]}"; do
-        local obj="${BUILD_NOV}/$(basename "${src}.o")"
+        local obj="${BUILD_LOAD}/$(basename "${src}.o")"
         "${CC}" "${ASFLAGS_BOOT[@]}" -c "${src}.s" -o "${obj}"
         OBJS+=("${obj}")
     done
 
     for src in "${c_srcs[@]}"; do
-        local obj="${BUILD_NOV}/$(basename "${src}").o"
+        local obj="${BUILD_LOAD}/$(basename "${src}").o"
         "${CC}" "${CFLAGS_BOOT[@]}" -c "${src}.c" -o "${obj}"
         OBJS+=("${obj}")
     done
@@ -172,11 +170,17 @@ run() {
     return "${status}"
 }
 
+clean_release() {
+    find "${BUILD_DRV}" -maxdepth 1 -type f ! -name "*.nov" -delete
+    rm -rf "${BUILD_PAYLOAD}"
+}
+
 adjust
 
 case "${1:-build}" in
     build) build ;;
     run)   run   ;;
     clean) clean ;;
-    *)     echo "Usage: $0 [build|run|clean]" >&2; exit 1 ;;
+    rel)   clean_release ;;
+    *)     echo "Usage: $0 [build|run|clean|rel]" >&2; exit 1 ;;
 esac
