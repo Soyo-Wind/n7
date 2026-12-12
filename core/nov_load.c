@@ -336,9 +336,6 @@ static bool nov_apply_patches(uint8_t *code, size_t code_capacity,
             *active_rx_offset = selected->rx_offset;
             serial_puts("[JII:INFO]  Optimize '");
             serial_puts(driver_name); serial_puts("'\n");
-        } else {
-            serial_puts("[NOV:WARN]  No matching variant for '");
-            serial_puts(driver_name); serial_puts("'\n");
         }
     } else if (table->format == NOV_PATCH_FORMAT_COMPACT_VARIANT_IMAGES) {
         size_t entries_size =
