@@ -345,10 +345,6 @@ static bool nov_apply_patches(uint8_t *code, size_t code_capacity,
         }
     }
 
-    if(applied_count != 0) {
-        serial_puts("[JII:INFO]  Applied "); serial_put_dec(applied_count);
-        serial_puts(" patch(es) to driver '"); serial_puts(driver_name); serial_puts("'\n");
-    }
     (void)index;
     return true;
 }
@@ -512,7 +508,37 @@ _Noreturn void nov_boot_and_jump(uintptr_t dram_base, uintptr_t dram_limit,
         ro_ptr += NOV_MAX_DEVS_PER_CAT * sizeof(const nov_raw_dev_t *);
     }
 
-    table->graphic=(const nov_graphic_t *)cat_arrays[NOV_CAT_GRAPHIC]; table->ende=(const nov_ende_t *)cat_arrays[NOV_CAT_ENDE]; table->neural=(const nov_neural_t *)cat_arrays[NOV_CAT_NEURAL]; table->fpga=(const nov_fpga_t *)cat_arrays[NOV_CAT_FPGA]; table->simd=(const nov_simd_t *)cat_arrays[NOV_CAT_SIMD]; table->other_accel=(const nov_other_accel_t *)cat_arrays[NOV_CAT_OTHER_ACCEL]; table->nvme_ssd=(const nov_nvme_ssd_t *)cat_arrays[NOV_CAT_NVME_SSD]; table->sata_ssd=(const nov_sata_ssd_t *)cat_arrays[NOV_CAT_SATA_SSD]; table->hdd=(const nov_hdd_t *)cat_arrays[NOV_CAT_HDD]; table->other_storage=(const nov_other_storage_t *)cat_arrays[NOV_CAT_OTHER_STORAGE]; table->ethernet=(const nov_ethernet_t *)cat_arrays[NOV_CAT_ETHERNET]; table->wifi=(const nov_wifi_t *)cat_arrays[NOV_CAT_WIFI]; table->bluetooth=(const nov_bluetooth_t *)cat_arrays[NOV_CAT_BLUETOOTH]; table->other_network=(const nov_other_network_t *)cat_arrays[NOV_CAT_OTHER_NETWORK]; table->keyboard=(const nov_keyboard_t *)cat_arrays[NOV_CAT_KEYBOARD]; table->mouse=(const nov_mouse_t *)cat_arrays[NOV_CAT_MOUSE]; table->touch=(const nov_touch_t *)cat_arrays[NOV_CAT_TOUCH]; table->midi=(const nov_midi_t *)cat_arrays[NOV_CAT_MIDI]; table->record=(const nov_record_t *)cat_arrays[NOV_CAT_RECORD]; table->other_input=(const nov_other_input_t *)cat_arrays[NOV_CAT_OTHER_INPUT]; table->display=(const nov_display_t *)cat_arrays[NOV_CAT_DISPLAY]; table->audio=(const nov_audio_t *)cat_arrays[NOV_CAT_AUDIO]; table->printer=(const nov_printer_t *)cat_arrays[NOV_CAT_PRINTER]; table->printer_3d=(const nov_printer_3d_t *)cat_arrays[NOV_CAT_PRINTER_3D]; table->other_output=(const nov_other_output_t *)cat_arrays[NOV_CAT_OTHER_OUTPUT]; table->irq=(const nov_irq_t *)cat_arrays[NOV_CAT_IRQ]; table->power=(const nov_power_t *)cat_arrays[NOV_CAT_POWER]; table->laptop=(const nov_laptop_t *)cat_arrays[NOV_CAT_LAPTOP]; table->debug=(const nov_debug_t *)cat_arrays[NOV_CAT_DEBUG]; table->connect=(const nov_connect_t *)cat_arrays[NOV_CAT_CONNECT]; table->user=(const nov_user_t *)cat_arrays[NOV_CAT_USER];
+    table->graphic=(const nov_graphic_t *)cat_arrays[NOV_CAT_GRAPHIC];
+    table->ende=(const nov_ende_t *)cat_arrays[NOV_CAT_ENDE];
+    table->neural=(const nov_neural_t *)cat_arrays[NOV_CAT_NEURAL];
+    table->fpga=(const nov_fpga_t *)cat_arrays[NOV_CAT_FPGA];
+    table->simd=(const nov_simd_t *)cat_arrays[NOV_CAT_SIMD];
+    table->other_accel=(const  nov_other_accel_t *)cat_arrays[NOV_CAT_OTHER_ACCEL];
+    table->nvme_ssd=(const nov_nvme_ssd_t *)cat_arrays[NOV_CAT_NVME_SSD];
+    table->sata_ssd=(const nov_sata_ssd_t *)cat_arrays[NOV_CAT_SATA_SSD];
+    table->hdd=(const nov_hdd_t *)cat_arrays[NOV_CAT_HDD];
+    table->other_storage=(const nov_other_storage_t *)cat_arrays[NOV_CAT_OTHER_STORAGE];
+    table->ethernet=(const nov_ethernet_t *)cat_arrays[NOV_CAT_ETHERNET];
+    table->wifi=(const nov_wifi_t *)cat_arrays[NOV_CAT_WIFI];
+    table->bluetooth=(const nov_bluetooth_t *)cat_arrays[NOV_CAT_BLUETOOTH];
+    table->other_network=(const nov_other_network_t *)cat_arrays[NOV_CAT_OTHER_NETWORK];
+    table->keyboard=(const nov_keyboard_t *)cat_arrays[NOV_CAT_KEYBOARD];
+    table->mouse=(const nov_mouse_t *)cat_arrays[NOV_CAT_MOUSE];
+    table->touch=(const nov_touch_t *)cat_arrays[NOV_CAT_TOUCH];
+    table->midi=(const nov_midi_t *)cat_arrays[NOV_CAT_MIDI];
+    table->record=(const nov_record_t *)cat_arrays[NOV_CAT_RECORD];
+    table->other_input=(const nov_other_input_t *)cat_arrays[NOV_CAT_OTHER_INPUT];
+    table->display=(const nov_display_t *)cat_arrays[NOV_CAT_DISPLAY];
+    table->audio=(const nov_audio_t *)cat_arrays[NOV_CAT_AUDIO];
+    table->printer=(const nov_printer_t *)cat_arrays[NOV_CAT_PRINTER];
+    table->printer_3d=(const nov_printer_3d_t *)cat_arrays[NOV_CAT_PRINTER_3D];
+    table->other_output=(const nov_other_output_t *)cat_arrays[NOV_CAT_OTHER_OUTPUT];
+    table->irq=(const nov_irq_t *)cat_arrays[NOV_CAT_IRQ];
+    table->power=(const nov_power_t *)cat_arrays[NOV_CAT_POWER];
+    table->laptop=(const nov_laptop_t *)cat_arrays[NOV_CAT_LAPTOP];
+    table->debug=(const nov_debug_t *)cat_arrays[NOV_CAT_DEBUG];
+    table->connect=(const nov_connect_t *)cat_arrays[NOV_CAT_CONNECT];
+    table->user=(const nov_user_t *)cat_arrays[NOV_CAT_USER];
 
     nov_raw_dev_t *dev_pool = (nov_raw_dev_t *)ro_ptr;
     ro_ptr += driver_count * sizeof(nov_raw_dev_t);
