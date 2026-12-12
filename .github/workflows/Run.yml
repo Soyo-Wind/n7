@@ -16,7 +16,7 @@ jobs:
         run: |
           sudo apt update
           sudo apt install --no-install-recommends -y qemu-system-x86 clang-22 llvm-22 lld-22
-      - name: Build and run
+      - name: Build
         env:
           CC: clang-22
           LD: ld.lld-22
@@ -24,6 +24,7 @@ jobs:
         run: |
           chmod +x build.sh
           ./build.sh build
+      - name: Run
           echo 'cpu normal'
           ./build.sh run
           echo 'cpu max'
