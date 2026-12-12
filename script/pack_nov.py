@@ -347,7 +347,7 @@ def main() -> None:
     bytes_saved = total_image_size - len(patch_table) - len(patch_data)
     Path(out_path).write_bytes(bytes(base) + patch_table + patch_data)
     print(
-        f"P=> Packed {out_path}: code_size={code_size}, "
+        f"Packed {out_path}: code_size={code_size}, "
         f"variants={len(variant_specs)}, "
         f"format={selected_format}, "
         f"map_refs={map_ref_count}, "
