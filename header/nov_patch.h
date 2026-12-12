@@ -17,6 +17,8 @@
 #define NOV_PATCH_MAGIC 0x4E4F56504E504348ULL
 #define NOV_PATCH_FORMAT_SHARED_CODE 1U
 #define NOV_PATCH_FORMAT_VARIANT_IMAGES 2U
+#define NOV_PATCH_FORMAT_COMPACT_VARIANT_IMAGES 3U
+#define NOV_PATCH_FORMAT_FUNCTION_BLOCKS 4U
 #define NOV_PATCH_IMAGE_CHUNK_SIZE 64U
 
 typedef struct __attribute__((packed)) {
@@ -48,5 +50,18 @@ typedef struct __attribute__((packed)) {
     uint32_t chunk_count;
     uint32_t chunk_map_offset;
 } nov_patch_image_entry_t;
+
+typedef struct __attribute__((packed)) {
+    uint16_t required_caps;
+    uint16_t code_size;
+    uint16_t rx_offset;
+    uint16_t chunk_count;
+    uint16_t chunk_map_offset;
+} nov_patch_compact_image_entry_t;
+
+typedef struct __attribute__((packed)) {
+    uint16_t size;
+    uint16_t code_offset;
+} nov_patch_function_block_ref_t;
 
 #define NOV_PATCHABLE __attribute__((aligned(NOV_PATCH_SLOT_SIZE), section(".text.nov_patchable"), used))

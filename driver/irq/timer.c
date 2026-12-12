@@ -121,7 +121,11 @@ static void calc_mult_shift(uint64_t freq_hz, uint32_t *out_mult, uint8_t *out_s
 
 static inline uint64_t ticks_to_ns(uint64_t ticks, uint32_t mult, uint8_t shift) {
     unsigned __int128 prod = (unsigned __int128)ticks * (unsigned __int128)mult;
-    return (uint64_t)(prod >> shift);
+    uint64_t lo = (uint64_t)prod;
+    uint64_t hi = (uint64_t)(prod >> 64);
+    if (shift == 0) return lo;
+    if (shift >= 64) return hi >> (shift - 64);
+    return (lo >> shift) | (hi << (64 - shift));
 }
 
 /* --- 環境判定・初期化 --- */
