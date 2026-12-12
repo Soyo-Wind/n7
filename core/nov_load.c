@@ -258,8 +258,7 @@ static bool nov_apply_patches(uint8_t *code, size_t code_capacity,
             }
             *active_code_size = selected->code_size;
             *active_rx_offset = selected->rx_offset;
-            applied_count = 1;
-            serial_puts("[JII:INFO]  Selected optimized driver image for '");
+            serial_puts("[JII:INFO] Selected optimize driver '");
             serial_puts(driver_name); serial_puts("'\n");
         }
     } else {
