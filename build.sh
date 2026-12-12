@@ -43,7 +43,7 @@ CFLAGS_PAYLOAD=("${CFLAGS_COMMON[@]}" -march=${ARCHT} -O3 -flto -ffunction-secti
 
 
 adjust() {
-    echo "N=> Removing non-breaking spaces from source files..."
+    echo "Removing non-breaking spaces from source files..."
     "${PYTHON}" - <<'EOF'
 import glob
 
@@ -54,12 +54,12 @@ for path in glob.glob("**/*.[ch]", recursive=True):
     if fixed != data:
         with open(path, "wb") as f:
             f.write(fixed)
-        print(f"F=> Fixed {path}")
+        print(f"    Fixed {path}")
 EOF
 }
 
 clean() {
-    echo "R=> Removing ${BUILD_DIR}/"
+    echo "Removing ${BUILD_DIR}/"
     rm -rf "${BUILD_DIR}"
 }
 
@@ -72,12 +72,12 @@ link_driver_variant() {
 }
 
 build_drivers() {
-    echo "N=> Compiling driver images [1/4]"
+    echo "[1/4] Compiling driver images"
     mkdir -p "${BUILD_DRV}"
     while IFS=: read -r type src label tag; do
         [[ -z "${type}" || "${type}" == \#* ]] && continue
         local place="driver/${src}"
-        echo "C=> Compiling ${place}"
+        echo "Compiling ${place}"
 
         if [[ "${type}" == "c" ]]; then
             "${CC}" "${CFLAGS_DRV_BASE[@]}" -c "${place}" -o "${BUILD_DRV}/${label}_base.o"
@@ -93,13 +93,13 @@ build_drivers() {
             pack_args+=("${prefix}.elf" "${prefix}.raw")
         done
 
-        echo "P=> Packing ${place}"
+        echo "Packing ${place}"
         "${PYTHON}" script/pack_nov.py "${pack_args[@]}" "${BUILD_DRV}/${label}.nov" "${tag}"
     done < drvlist
 }
 
 build_payload() {
-    echo "N=> Compiling payload objects [3/4]"
+    echo "[3/4] Compiling payload objects"
     mkdir -p "${BUILD_PAYLOAD}"
     local c_payload=("payload/main")
 
@@ -112,28 +112,28 @@ build_payload() {
 }
 
 build_loader() {
-    echo "N=> Compiling loader objects [2/4]"
+    echo "[2/4] Compiling loader objects"
     mkdir -p "${BUILD_LOAD}"
     local asm_srcs=("${ARCH}/boot_entry" "${ARCH}/nov_trampoline")
     local c_srcs=("${ARCH}/boot" "${ARCH}/mmu" "${ARCH}/console" "core/nov_load")
 
     for src in "${asm_srcs[@]}"; do
         local obj="${BUILD_LOAD}/$(basename "${src}.o")"
-        echo "C=> Compiling ${src}.s"
+        echo "Compiling ${src}.s"
         "${CC}" "${ASFLAGS_BOOT[@]}" -c "${src}.s" -o "${obj}"
         OBJS+=("${obj}")
     done
 
     for src in "${c_srcs[@]}"; do
         local obj="${BUILD_LOAD}/$(basename "${src}").o"
-        echo "C=> Compiling ${src}.c"
+        echo "Compiling ${src}.c"
         "${CC}" "${CFLAGS_BOOT[@]}" -c "${src}.c" -o "${obj}"
         OBJS+=("${obj}")
     done
 }
 
 link_image() {
-    echo "N=> Linking final image: ${BUILD_DIR}/nov_boot.elf [4/4]"
+    echo "[4/4] Linking final image: ${BUILD_DIR}/nov_boot.elf"
     "${LD}" --gc-sections -T "${ARCH}/linker.ld" -nostdlib "${OBJS[@]}" -o "${BUILD_DIR}/nov_boot.elf"
 }
 
@@ -147,15 +147,15 @@ build() {
     local human_size byte_size
     human_size=$(ls -lh "${BUILD_DIR}/nov_boot.elf" | awk '{print $5}')
     byte_size=$(ls -l "${BUILD_DIR}/nov_boot.elf" | awk '{print $5}')
-    echo "N=> Build complete: ${BUILD_DIR}/nov_boot.elf (size: ${human_size}(${byte_size}))"
+    echo "Build complete: ${BUILD_DIR}/nov_boot.elf (size: ${human_size}(${byte_size}))"
 }
 
 run() {
     local elf32="${BUILD_DIR}/nov_boot32.elf"
-    echo "F=> Converting ELF-Type ${BUILD_DIR}/nov_boot.elf"
+    echo "Converting ELF-Type ${BUILD_DIR}/nov_boot.elf"
     "${OBJCOPY}" -O elf32-i386 "${BUILD_DIR}/nov_boot.elf" "${elf32}"
 
-    echo "R=> Booting QEMU; expected shutdown exits with status 0 or 33"
+    echo "Booting QEMU; expected shutdown exits with status 0 or 33"
     local status=0
     timeout 10s "${QEMU}" \
         -kernel "${elf32}" \
@@ -166,16 +166,16 @@ run() {
         -no-reboot || status=$?
 
     if [[ "${status}" -eq 0 || "${status}" -eq 33 ]]; then
-        echo "N=> Guest powered off (QEMU exit status ${status})"
+        echo "Guest powered off (QEMU exit status ${status})"
         return 0
     fi
 
-    echo "E=> QEMU exited with status ${status}" >&2
+    echo "QEMU exited with status ${status}" >&2
     return "${status}"
 }
 
 clean_release() {
-    echo "N=> Cleaning for release"
+    echo "Cleaning for release"
     find "${BUILD_DRV}" -maxdepth 1 -type f ! -name "*.nov" -delete
     rm -rf "${BUILD_PAYLOAD}"
 }
@@ -187,5 +187,5 @@ case "${1:-build}" in
     run)   run   ;;
     clean) clean ;;
     rel)   clean_release ;;
-    *)     echo "E=> Usage $0 [build|run|clean|rel]" >&2; exit 1 ;;
+    *)     echo "Usage $0 [build|run|clean|rel]" >&2; exit 1 ;;
 esac
