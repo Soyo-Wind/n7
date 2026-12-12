@@ -80,8 +80,8 @@ build_drivers() {
 
         "${PYTHON}" script/pack_nov.py "${pack_args[@]}" "${BUILD_DRV}/${label}.nov" "${tag}"
     done < drvlist
-    rm "${BUILD_DRV}/*.raw"
-    rm "${BUILD_DRV}/*.elf"
+    rm -f "${BUILD_DRV}/*.raw"
+    rm -f "${BUILD_DRV}/*.elf"
 }
 
 build_loader_and_payload() {
