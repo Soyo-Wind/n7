@@ -101,7 +101,7 @@ static uint64_t *get_or_split_pte(uintptr_t vaddr) {
 }
 
 bool plat_map_pages(uintptr_t addr, size_t size, uint32_t perm) {
-    /* W^X 違反��最終防衛線 */
+    /* W^X 違反最終防衛線 */
     if ((perm & (NOV_PERM_W | NOV_PERM_X)) == (NOV_PERM_W | NOV_PERM_X)) {
         return false;
     }
