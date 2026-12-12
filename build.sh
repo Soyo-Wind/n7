@@ -3,7 +3,7 @@ set -euo pipefail
 
 trans_arch_name() {
     if [ $1 == "amd64" ]; then
-        echo "${ARCHT}"
+        echo "x86-64"
     else
         echo $1
     fi
