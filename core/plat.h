@@ -7,6 +7,21 @@ extern void      plat_memset(void *dst, int val, size_t n);
 extern uintptr_t plat_assign_mmio(uint64_t device_uid, size_t *out_mmio_size);
 extern void      plat_serial_putc(char c);
 
+static void serial_init_once(void) {
+    static bool initialized = false;
+    if (initialized) return;
+    initialized = true;
+
+    const uint16_t COM1 = 0x3F8;
+    serial_outb(COM1 + 1, 0x00); // 割り込み無効
+    serial_outb(COM1 + 3, 0x80); // DLAB有効 (ボーレート設定)
+    serial_outb(COM1 + 0, 0x01); // 115200 bps (divisor = 1)
+    serial_outb(COM1 + 1, 0x00);
+    serial_outb(COM1 + 3, 0x03); // 8bit, パリティなし, 1ストップビット
+    serial_outb(COM1 + 2, 0xC7); // FIFO有効・クリア
+    serial_outb(COM1 + 4, 0x0B); // IRQs有効, RTS/DSRセット
+}
+
 static void serial_puts(const char *s) {
     if (!s) return;
     while (*s) {
