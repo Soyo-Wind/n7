@@ -39,7 +39,7 @@ CFLAGS_DRV_V4=("${CFLAGS_DRV_BASE[@]/-march=${ARCHT}/-march=${ARCHT}-v4}" -DNOV_
 ASFLAGS_BOOT=("${ASFLAGS_COMMON[@]}" -march=${ARCHT} -fno-pic)
 CFLAGS_BOOT=("${CFLAGS_COMMON[@]}" -march=${ARCHT} -Oz -flto -ffunction-sections -fdata-sections -mcmodel=small -fno-pic)
 
-CFLAGS_PAYLOAD=("${CFLAGS_COMMON[@]}" -march=x86-46 -O3 -flto -ffunction-sections -fdata-sections -mcmodel=small -fno-pic)
+CFLAGS_PAYLOAD=("${CFLAGS_COMMON[@]}" -march=${ARCHT} -O3 -flto -ffunction-sections -fdata-sections -mcmodel=small -fno-pic)
 
 
 adjust() {
