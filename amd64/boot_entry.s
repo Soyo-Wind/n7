@@ -20,7 +20,7 @@ boot_stack_top:
 .macro EMBED_DRIVER name
     .section .rodata
     .align 16
-1:  .incbin "build/driver/\name\.nov"
+1:  .incbin "build/driver/\name\().nov"
 2:
     .section .rodata.drivers, "a"
     .quad 1b          /* buf  (開始アドレス) */
