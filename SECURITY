@@ -4,3 +4,4 @@ Security Policy
 clang 22
 ld.lld 22
 llvm-objcopy 22
+python3 later 3.9
