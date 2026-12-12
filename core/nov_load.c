@@ -667,7 +667,7 @@ _Noreturn void nov_boot_and_jump(uintptr_t dram_base, uintptr_t dram_limit,
 
     uintptr_t ro_base = alloc_pages(&alloc, ro_total_bytes, NOV_PERM_R);
     if (ro_base == 0) {
-        LOG_ERR("Failed to allocate RO table memory. Halting.");
+        serial_puts("Failed to allocate RO table memory. Halting.");
         arch_halt_forever();
     }
 
@@ -744,7 +744,7 @@ _Noreturn void nov_boot_and_jump(uintptr_t dram_base, uintptr_t dram_limit,
 
     uintptr_t stack_base = alloc_pages(&alloc, NOV_INITIAL_STACK_SIZE, NOV_PERM_R | NOV_PERM_W);
     if (stack_base == 0) {
-        LOG_ERR("Failed to allocate initial stack. Halting.");
+        serial_puts("Failed to allocate initial stack. Halting.");
         arch_halt_forever();
     }
     plat_map_pages(stack_base, NOV_INITIAL_STACK_SIZE, NOV_PERM_R | NOV_PERM_W);
