@@ -17,9 +17,9 @@ ASFLAGS_COMMON=(--target="${TARGET}" -std=c99 -Wall -Wextra -Iheader -I"${ARCH}"
 CFLAGS_COMMON=("${ASFLAGS_COMMON[@]}" -ffreestanding -fno-builtin -fno-stack-protector -mno-red-zone -fno-asynchronous-unwind-tables -Icore)
 
 CFLAGS_DRV_BASE=("${CFLAGS_COMMON[@]}" -O3 -flto=thin -DNDEBUG -march=x86-64 -fPIC -fno-plt)
-CFLAGS_DRV_V2=("${CFLAGS_DRV_BASE[@]/-march=x86-64/-march=x86-64-v2}")
-CFLAGS_DRV_V3=("${CFLAGS_DRV_BASE[@]/-march=x86-64/-march=x86-64-v3}")
-CFLAGS_DRV_V4=("${CFLAGS_DRV_BASE[@]/-march=x86-64/-march=x86-64-v4}")
+CFLAGS_DRV_V2=("${CFLAGS_DRV_BASE[@]/-march=x86-64/-march=x86-64-v2}" -DNOV_TARGET_V2)
+CFLAGS_DRV_V3=("${CFLAGS_DRV_BASE[@]/-march=x86-64/-march=x86-64-v3}" -DNOV_TARGET_V2)
+CFLAGS_DRV_V4=("${CFLAGS_DRV_BASE[@]/-march=x86-64/-march=x86-64-v4}" -DNOV_TARGET_V2)
 
 ASFLAGS_BOOT=("${ASFLAGS_COMMON[@]}" -march=x86-64 -fno-pic)
 CFLAGS_BOOT=("${CFLAGS_COMMON[@]}" -march=x86-64 -Oz -flto -ffunction-sections -fdata-sections -mcmodel=small -fno-pic)
@@ -61,8 +61,8 @@ build_drivers() {
         if [[ "${type}" == "c" ]]; then
             "${CC}" "${CFLAGS_DRV_BASE[@]}" -c "${place}" -o "${BUILD_DIR}/${label}_base.o"
             "${CC}" "${CFLAGS_DRV_V2[@]}"   -c "${place}" -o "${BUILD_DIR}/${label}_v2.o"
-            "${CC}" "${CFLAGS_DRV_V3[@]}"   -c "${place}" -o "${BUILD_DIR}/${label}_v3.o"
-            "${CC}" "${CFLAGS_DRV_V4[@]}"   -c "${place}" -o "${BUILD_DIR}/${label}_v4.o"
+            "${CC}" "${CFLAGS_DRV_V3[@]}" -c "${place}" -o "${BUILD_DIR}/${label}_v3.o"
+            "${CC}" "${CFLAGS_DRV_V4[@]}" -c "${place}" -o "${BUILD_DIR}/${label}_v4.o"
         fi
 
         local pack_args=()
@@ -72,7 +72,7 @@ build_drivers() {
             pack_args+=("${prefix}.elf" "${prefix}.raw")
         done
 
-        "${PYTHON}" script/pack_nov.py "${pack_args[@]}" "${BUILD_DIR}/${label}.nov" "${tag}" 64
+        "${PYTHON}" script/pack_nov.py "${pack_args[@]}" "${BUILD_DIR}/${label}.nov" "${tag}"
     done < drvlist
 }
 
