@@ -15,6 +15,7 @@ trans_arch_name() {
 : "${OBJDUMP:=llvm-objdump-22}"
 : "${PYTHON:=python3}"
 : "${QEMU:=qemu-system-x86_64}"
+: "${QEMUARGS:=-cpu qemu64}"
 : "${ARCH:=amd64}"
 export OBJDUMP
 
@@ -23,7 +24,6 @@ BUILD_DIR="build"
 BUILD_DRV="${BUILD_DIR}/driver"
 BUILD_LOAD="${BUILD_DIR}/nov"
 BUILD_PAYLOAD="${BUILD_DIR}/payload"
-QEMUARGS="${2:--cpu qemu64}"
 TARGET="x86_64-none-elf"
 DRV_LD="${ARCH}/nov_driver.ld"
 OBJS=()
