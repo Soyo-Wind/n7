@@ -77,7 +77,7 @@ build_drivers() {
     while IFS=: read -r type src label tag; do
         [[ -z "${type}" || "${type}" == \#* ]] && continue
         local place="driver/${src}"
-        echo "Compiling ${place}"
+        echo "    Compiling ${place}"
 
         if [[ "${type}" == "c" ]]; then
             "${CC}" "${CFLAGS_DRV_BASE[@]}" -c "${place}" -o "${BUILD_DRV}/${label}_base.o"
@@ -93,7 +93,7 @@ build_drivers() {
             pack_args+=("${prefix}.elf" "${prefix}.raw")
         done
 
-        echo "Packing ${place}"
+        echo "    Packing ${place}"
         "${PYTHON}" script/pack_nov.py "${pack_args[@]}" "${BUILD_DRV}/${label}.nov" "${tag}"
     done < drvlist
 }
@@ -105,7 +105,7 @@ build_payload() {
 
     for src in "${c_payload[@]}"; do
         local obj="${BUILD_PAYLOAD}/$(basename "${src}").o"
-        echo "C=> Compiling ${src}.c"
+        echo "    Compiling ${src}.c"
         "${CC}" "${CFLAGS_PAYLOAD[@]}" -c "${src}.c" -o "${obj}"
         OBJS+=("${obj}")
     done
@@ -119,14 +119,14 @@ build_loader() {
 
     for src in "${asm_srcs[@]}"; do
         local obj="${BUILD_LOAD}/$(basename "${src}.o")"
-        echo "Compiling ${src}.s"
+        echo "    Compiling ${src}.s"
         "${CC}" "${ASFLAGS_BOOT[@]}" -c "${src}.s" -o "${obj}"
         OBJS+=("${obj}")
     done
 
     for src in "${c_srcs[@]}"; do
         local obj="${BUILD_LOAD}/$(basename "${src}").o"
-        echo "Compiling ${src}.c"
+        echo "    Compiling ${src}.c"
         "${CC}" "${CFLAGS_BOOT[@]}" -c "${src}.c" -o "${obj}"
         OBJS+=("${obj}")
     done
