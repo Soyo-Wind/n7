@@ -30,8 +30,9 @@ jobs:
         run: |
           echo 'cpu normal'
           ./build.sh run
-          echo 'cpu max'
+          echo "\ncpu max"
           ./build.sh run "-cpu max"
+          ./build.sh rel
       - name: Upload
         uses: actions/upload-artifact@v7
         with:
