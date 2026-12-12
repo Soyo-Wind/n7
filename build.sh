@@ -73,9 +73,10 @@ build_drivers() {
 
         local pack_args=()
         for level in base v2 v3 v4; do
-            local prefix="${BUILD_DRV}/${label}_${level}.npack"
-            link_driver_variant "${prefix}.o" "${prefix}"
-            pack_args+=("${prefix}.elf" "${prefix}.raw")
+            local base_prefix="${BUILD_DRV}/${label}_${level}"
+            local prefix="${base_prefix}.npack"
+            link_driver_variant "${base_prefix}.o" "${base_prefix}"
+            pack_args+=("${base_prefix}.elf" "${base_prefix}.raw")
         done
 
         "${PYTHON}" script/pack_nov.py "${pack_args[@]}" "${BUILD_DRV}/${label}.nov" "${tag}"
