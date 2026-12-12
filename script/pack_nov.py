@@ -246,10 +246,6 @@ def main() -> None:
             chunk_map_offset,
         )
         total_image_size += variant_code_size
-        print(
-            f"[PACK] Variant level={level_name} code_size={variant_code_size} "
-            f"chunks={chunk_count} rx_offset=0x{variant_rx_offset:x}"
-        )
 
     compact_entries = bytearray()
     compact_chunk_maps = bytearray()
