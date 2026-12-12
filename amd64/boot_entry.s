@@ -17,10 +17,10 @@ boot_stack_bottom: .skip 16384
 boot_stack_top:
 
 /* ドライバのバイナリ埋め込みとテーブル登録を同時に行うマクロ */
-.macro EMBED_DRIVER path
+.macro EMBED_DRIVER name
     .section .rodata
     .align 16
-1:  .incbin "\path"
+1:  .incbin "build/driver/\name\.nov"
 2:
     .section .rodata.drivers, "a"
     .quad 1b          /* buf  (開始アドレス) */
@@ -44,10 +44,10 @@ gdt64_ptr:
 .global embedded_drivers_end
 embedded_drivers_start:
 
-EMBED_DRIVER "build/serial_debug.nov"
-EMBED_DRIVER "build/power.nov"
-EMBED_DRIVER "build/vga.nov"
-EMBED_DRIVER "build/timer.nov"
+EMBED_DRIVER "serial_debug"
+EMBED_DRIVER "power"
+EMBED_DRIVER "vga"
+EMBED_DRIVER "timer"
 
 embedded_drivers_end:
 
