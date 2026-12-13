@@ -3,7 +3,7 @@
 #include <stdbool.h>
 #include "nov_abi.h"
 #include "plat.h"
-#include "arch.h"
+#include "io.h"
 
 static void serial_init_once(void) {
     static bool initialized = false;
