@@ -38,7 +38,7 @@ CFLAGS_DRV_V4=("${CFLAGS_DRV_BASE[@]/-march=${ARCHT}/-march=${ARCHT}-v4}" -DNOV_
 
 ASFLAGS_BOOT=("${ASFLAGS_COMMON[@]}" -march=${ARCHT} -fno-pic)
 DATALAYOUT="e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
-LLFLAGS_BOOT=(--target="${TARGET}" -fno-asynchronous-unwind-tables)
+LLFLAGS_BOOT=("-Oz" -fno-asynchronous-unwind-tables)
 CFLAGS_BOOT=("${CFLAGS_COMMON[@]}" -march=${ARCHT} -Oz -flto -ffunction-sections -fdata-sections -mcmodel=small -fno-pic -Icore)
 
 CFLAGS_PAYLOAD=("${CFLAGS_COMMON[@]}" -march=${ARCHT} -O3 -flto -ffunction-sections -fdata-sections -mcmodel=small -fno-pic)
