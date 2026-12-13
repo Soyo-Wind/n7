@@ -53,7 +53,7 @@ jobs:
           OBJCOPY: llvm-objcopy-${{ env.LLVM_MAJOR }}
           QEMUARGS: "-cpu max"
         run: ./build.sh run
-      - name: Organize build
+      - name: Organize artifacts
         run: ./build.sh rel
       - name: Upload
         uses: actions/upload-artifact@v7
