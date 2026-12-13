@@ -76,7 +76,7 @@ static void acpi_hardware_reboot(void) {
         fadt->header.length >= offsetof(acpi_fadt_t, reset_value) + sizeof(uint8_t) &&
         fadt->reset_reg.address_space_id == 1 && // System I/O
         fadt->reset_reg.address != 0) {
-        arch_port_out8((uint16_t)fadt->reset_reg.address, fadt->reset_value);
+        arch_port_outb((uint16_t)fadt->reset_reg.address, fadt->reset_value);
         for (volatile unsigned i = 0; i < 100000; ++i) {
             arch_pause();
         }
