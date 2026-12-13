@@ -117,7 +117,7 @@ build_loader() {
     echo "[2/4] Compiling loader objects"
     mkdir -p "${BUILD_LOAD}"
     local asm_srcs=("${ARCH}/boot_entry" "${ARCH}/nov_trampoline")
-    local ll_srcs=("${ARCH}/boot")
+    local ll_srcs=("core/boot")
     local c_srcs=("${ARCH}/mmu" "${ARCH}/console" "core/nov_load")
 
     for src in "${asm_srcs[@]}"; do
