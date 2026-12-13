@@ -29,7 +29,7 @@ DRV_LD="${ARCH}/nov_driver.ld"
 OBJS=()
 
 ASFLAGS_COMMON=(--target="${TARGET}" -std=c99 -Wall -Wextra -Iheader -I"${ARCH}")
-CFLAGS_COMMON=("${ASFLAGS_COMMON[@]}" -ffreestanding -fno-builtin -fno-stack-protector -mno-red-zone -fno-asynchronous-unwind-tables -Icore)
+CFLAGS_COMMON=("${ASFLAGS_COMMON[@]}" -ffreestanding -fno-builtin -fno-stack-protector -mno-red-zone -fno-asynchronous-unwind-tables)
 
 CFLAGS_DRV_BASE=("${CFLAGS_COMMON[@]}" -O2 -flto=thin -DNDEBUG -march=${ARCHT} -fPIC -fno-plt)
 CFLAGS_DRV_V2=("${CFLAGS_DRV_BASE[@]/-march=${ARCHT}/-march=${ARCHT}-v2}" -DNOV_TARGET_V2)
@@ -37,7 +37,9 @@ CFLAGS_DRV_V3=("${CFLAGS_DRV_BASE[@]/-march=${ARCHT}/-march=${ARCHT}-v3}" -DNOV_
 CFLAGS_DRV_V4=("${CFLAGS_DRV_BASE[@]/-march=${ARCHT}/-march=${ARCHT}-v4}" -DNOV_TARGET_V2)
 
 ASFLAGS_BOOT=("${ASFLAGS_COMMON[@]}" -march=${ARCHT} -fno-pic)
-CFLAGS_BOOT=("${CFLAGS_COMMON[@]}" -march=${ARCHT} -Oz -flto -ffunction-sections -fdata-sections -mcmodel=small -fno-pic)
+DATALAYOUT="e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
+LLFLAGS_BOOT=(--target="${TARGET}" -fno-asynchronous-unwind-tables)
+CFLAGS_BOOT=("${CFLAGS_COMMON[@]}" -march=${ARCHT} -Oz -flto -ffunction-sections -fdata-sections -mcmodel=small -fno-pic -Icore)
 
 CFLAGS_PAYLOAD=("${CFLAGS_COMMON[@]}" -march=${ARCHT} -O3 -flto -ffunction-sections -fdata-sections -mcmodel=small -fno-pic)
 
@@ -115,12 +117,27 @@ build_loader() {
     echo "[2/4] Compiling loader objects"
     mkdir -p "${BUILD_LOAD}"
     local asm_srcs=("${ARCH}/boot_entry" "${ARCH}/nov_trampoline")
-    local c_srcs=("${ARCH}/boot" "${ARCH}/mmu" "${ARCH}/console" "core/nov_load")
+    local ll_srcs=("${ARCH}/boot")
+    local c_srcs=("${ARCH}/mmu" "${ARCH}/console" "core/nov_load")
 
     for src in "${asm_srcs[@]}"; do
         local obj="${BUILD_LOAD}/$(basename "${src}.o")"
         echo "    Compiling ${src}.s"
         "${CC}" "${ASFLAGS_BOOT[@]}" -c "${src}.s" -o "${obj}"
+        OBJS+=("${obj}")
+    done
+
+    for src in "${ll_srcs[@]}"; do
+        local ll_in="${src}.ll"
+        local ll_tmp="${BUILD_LOAD}/$(basename "${src}").configured.ll"
+        local obj="${BUILD_LOAD}/$(basename "${src}").o"
+        echo "    Compiling ${ll_in}"
+        {
+            echo "target datalayout = \"${DATALAYOUT}\""
+            echo "target triple = \"${TARGET}\""
+            grep -vE '^target (datalayout|triple) =' "${ll_in}"
+        } > "${ll_tmp}"
+        "${CC}" "${LLFLAGS_BOOT[@]}" -c "${ll_tmp}" -o "${obj}"
         OBJS+=("${obj}")
     done
 
