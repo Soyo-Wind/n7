@@ -10,7 +10,7 @@ on:
       - root
 
 env:
-  LLVM_MAJOR: "22"
+  LLVM_MAJOR: "23"
   PYTHON_MIN_VERSION: "3.9"
 
 jobs:
