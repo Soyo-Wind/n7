@@ -3,16 +3,7 @@
 #include <stdbool.h>
 #include "nov_abi.h"
 #include "plat.h"
-
-static inline uint8_t serial_inb(uint16_t port) {
-    uint8_t ret;
-    __asm__ volatile ("inb %1, %0" : "=a"(ret) : "Nd"(port));
-    return ret;
-}
-
-static inline void serial_outb(uint16_t port, uint8_t val) {
-    __asm__ volatile ("outb %0, %1" : : "a"(val), "Nd"(port));
-}
+#include "arch.h"
 
 static void serial_init_once(void) {
     static bool initialized = false;
