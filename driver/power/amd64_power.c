@@ -46,10 +46,10 @@ static void acpi_hardware_poweroff(void) {
 
     // レガシーモードなら ACPI モードを有効化 (SCI_EN = bit 0)
     if (fadt->smi_command_port != 0 && fadt->acpi_enable != 0) {
-        if ((arch_port_in16(pm1a_cnt) & 1) == 0) {
-            arch_port_out8((uint16_t)fadt->smi_command_port, fadt->acpi_enable);
+        if ((arch_port_inw(pm1a_cnt) & 1) == 0) {
+            arch_port_outb((uint16_t)fadt->smi_command_port, fadt->acpi_enable);
             for (volatile unsigned i = 0; i < 1000000; ++i) {
-                if ((arch_port_in16(pm1a_cnt) & 1) != 0) break;
+                if ((arch_port_inw(pm1a_cnt) & 1) != 0) break;
                 __asm__ volatile("pause");
             }
         }
@@ -57,13 +57,13 @@ static void acpi_hardware_poweroff(void) {
 
     // 割り込みを禁止して S5 ステートへ移行
     __asm__ volatile("cli");
-    arch_port_out16(pm1a_cnt, (uint16_t)((slp_typa & 0x7) << 10) | ACPI_SLP_EN);
+    arch_port_outw(pm1a_cnt, (uint16_t)((slp_typa & 0x7) << 10) | ACPI_SLP_EN);
     if (pm1b_cnt != 0) {
-        arch_port_out16(pm1b_cnt, (uint16_t)((slp_typb & 0x7) << 10) | ACPI_SLP_EN);
+        arch_port_outw(pm1b_cnt, (uint16_t)((slp_typb & 0x7) << 10) | ACPI_SLP_EN);
     }
 
     for (volatile unsigned i = 0; i < 1000000; ++i) {
-        __asm__ volatile("pause");
+        arch_pause();
     }
 }
 
@@ -78,7 +78,7 @@ static void acpi_hardware_reboot(void) {
         fadt->reset_reg.address != 0) {
         arch_port_out8((uint16_t)fadt->reset_reg.address, fadt->reset_value);
         for (volatile unsigned i = 0; i < 100000; ++i) {
-            __asm__ volatile("pause");
+            arch_pause();
         }
     }
 }
@@ -88,10 +88,10 @@ __attribute__((noreturn)) static void power_off(void) {
     acpi_hardware_poweroff();
 
     /* 2. QEMU ACPI S5 shutdown fallback (0x604, i440fx). */
-    arch_port_out16(0x604, 0x2000);
+    arch_port_outw(0x604, 0x2000);
 
     /* 3. Bochs/QEMU legacy shutdown fallback. */
-    arch_port_out16(0xB004, 0x2000);
+    arch_port_outw(0xB004, 0x2000);
 
     /* 4. isa-debug-exit: clean GitHub Actions completion. */
     __asm__ volatile("outl %0, %1" : : "a"((uint32_t)0x10), "Nd"((uint16_t)QEMU_PORT));
@@ -103,14 +103,14 @@ __attribute__((noreturn)) static void reboot(void) {
     acpi_hardware_reboot();
 
     /* 2. PCI Reset Control Register (0xCF9) */
-    arch_port_out8(0xCF9, 0x02);
+    arch_port_outb(0xCF9, 0x02);
     for (volatile unsigned i = 0; i < 10000; ++i) {
-        __asm__ volatile("pause");
+        arch_pause();
     }
-    arch_port_out8(0xCF9, 0x06);
+    arch_port_outb(0xCF9, 0x06);
 
     /* 3. 8042 Keyboard Controller Reset (0x64) */
-    arch_port_out8(0x64, 0xFE);
+    arch_port_outb(0x64, 0xFE);
     arch_halt_forever();
 }
 
