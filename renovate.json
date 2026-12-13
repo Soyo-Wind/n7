@@ -19,6 +19,19 @@
       "depNameTemplate": "llvm/llvm-project",
       "datasourceTemplate": "github-releases",
       "extractVersionTemplate": "^llvmorg-(?<version>\\d+)\\."
+    },
+    {
+      "customType": "regex",
+      "description": "Monitor minimum supported Python version in GitHub Actions workflows",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/.*\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "PYTHON_MIN_VERSION:\\s*\"(?<currentValue>\\d+\\.\\d+)\""
+      ],
+      "depNameTemplate": "python",
+      "datasourceTemplate": "endoflife-date",
+      "extractVersionTemplate": "^(?<version>\\d+\\.\\d+)$"
     }
   ],
   "packageRules": [
@@ -26,6 +39,11 @@
       "matchDepNames": ["llvm/llvm-project"],
       "description": "Group LLVM toolchain updates (clang, lld, llvm-objcopy)",
       "addLabels": ["toolchain", "llvm"]
+    },
+    {
+      "matchDepNames": ["python"],
+      "description": "Disable auto-bumping minimum Python version unless manually updated",
+      "enabled": false
     },
     {
       "matchDatasources": ["github-actions"],
