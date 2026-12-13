@@ -63,15 +63,15 @@ void kernel_main(uintptr_t nov_mem_end, const nov_table_t *nov) {
         timer = (nov_timer_fn)nov->irq[0].raw->rx;
     }
 
-    uint64_t start_ns = 0;
+    uint64_t start_ticks = 0;
     if (timer) {
 
-        nov_timer_result_t start = timer(&timer_ctx, NOV_TIMER_NOW_NS);
+        nov_timer_result_t start = timer(&timer_ctx, NOV_TIMER_READ_TICKS);
 
         if (start.status == NOV_OK) {
-            start_ns = start.value;
+            start_ticks = start.value;
             if (write) {
-                write_timer_log(write, &serial, "timer start_ns=", start_ns);
+                write_timer_log(write, &serial, "timer start_ticks=", start_ticks);
             }
         }
     }
@@ -81,11 +81,11 @@ void kernel_main(uintptr_t nov_mem_end, const nov_table_t *nov) {
     }
 
     if (timer) {
-        nov_timer_result_t end = timer(&timer_ctx, NOV_TIMER_NOW_NS);
+        nov_timer_result_t end = timer(&timer_ctx, NOV_TIMER_READ_TICKS);
         if (end.status == NOV_OK) {
-            uint64_t elapsed_ns = (end.value >= start_ns) ? (end.value - start_ns) : 0;
+            uint64_t elapsed_ticks = (end.value >= start_ticks) ? (end.value - start_ticks) : 0;
             if (write) {
-                write_timer_log(write, &serial, "timer elapsed_ns=", elapsed_ns);
+                write_timer_log(write, &serial, "timer elapsed_ticks=", elapsed_ticks);
             }
         }
     }
