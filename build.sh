@@ -135,7 +135,7 @@ build_loader() {
         {
             echo "target datalayout = \"${DATALAYOUT}\""
             echo "target triple = \"${TARGET}\""
-            grep -vE '^target (datalayout|triple) =' "${ll_in}"
+            cat "${ll_in}"
         } > "${ll_tmp}"
         "${CC}" "${LLFLAGS_BOOT[@]}" -c "${ll_tmp}" -o "${obj}"
         OBJS+=("${obj}")
