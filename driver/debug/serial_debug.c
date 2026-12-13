@@ -9,19 +9,19 @@
 #define COM1_PORT 0x3F8
 
 static void uart_init(uint16_t port) {
-    arch_port_out8(port + 1, 0x00);
-    arch_port_out8(port + 3, 0x80);
-    arch_port_out8(port + 0, 0x01);
-    arch_port_out8(port + 1, 0x00);
-    arch_port_out8(port + 3, 0x03);
-    arch_port_out8(port + 2, 0xC7);
+    arch_port_outb(port + 1, 0x00);
+    arch_port_outb(port + 3, 0x80);
+    arch_port_outb(port + 0, 0x01);
+    arch_port_outb(port + 1, 0x00);
+    arch_port_outb(port + 3, 0x03);
+    arch_port_outb(port + 2, 0xC7);
 }
 
 static void uart_putc(uint16_t port, uint8_t ch) {
     while ((arch_port_in8(port + 5) & 0x20) == 0) {
         arch_cpu_relax();
     }
-    arch_port_out8(port, ch);
+    arch_port_outb(port, ch);
 }
 
 __attribute__((section(".text.rx_entry"), used))
