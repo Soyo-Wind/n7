@@ -24,7 +24,7 @@ BUILD_DIR="build"
 BUILD_DRV="${BUILD_DIR}/driver"
 BUILD_LOAD="${BUILD_DIR}/nov"
 BUILD_PAYLOAD="${BUILD_DIR}/payload"
-TARGET="x86_64-none-elf"
+TARGET="x86_64-unknown-none-elf"
 DRV_LD="${ARCH}/nov_driver.ld"
 OBJS=()
 
@@ -137,7 +137,6 @@ build_loader() {
             echo "target triple = \"${TARGET}\""
             cat "${ll_in}"
         } > "${ll_tmp}"
-        head -n 5 "${ll_tmp}"
         "${CC}" "${LLFLAGS_BOOT[@]}" -c "${ll_tmp}" -o "${obj}"
         OBJS+=("${obj}")
     done
