@@ -18,7 +18,7 @@ static void uart_init(uint16_t port) {
 }
 
 static void uart_putc(uint16_t port, uint8_t ch) {
-    while ((arch_port_in8(port + 5) & 0x20) == 0) {
+    while ((arch_port_inb(port + 5) & 0x20) == 0) {
         arch_cpu_relax();
     }
     arch_port_outb(port, ch);
