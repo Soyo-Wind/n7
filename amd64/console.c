@@ -4,6 +4,7 @@
 #include "nov_abi.h"
 #include "plat.h"
 #include "io.h"
+#include "cpu.h"
 
 static void serial_init_once(void) {
     static bool initialized = false;
