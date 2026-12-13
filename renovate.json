@@ -1,0 +1,37 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended"
+  ],
+  "baseBranchPatterns": [
+    "dev",
+    "root"
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Monitor LLVM/Clang major version in GitHub Actions workflows",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/.*\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "LLVM_MAJOR:\\s*\"(?<currentValue>\\d+)\""
+      ],
+      "depNameTemplate": "llvm/llvm-project",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^llvmorg-(?<version>\\d+)\\."
+    }
+  ],
+  "packageRules": [
+    {
+      "matchDepNames": ["llvm/llvm-project"],
+      "description": "Group LLVM toolchain updates (clang, lld, llvm-objcopy)",
+      "addLabels": ["toolchain", "llvm"]
+    },
+    {
+      "matchDatasources": ["github-actions"],
+      "description": "Group GitHub Actions updates (checkout, upload-artifact)",
+      "groupName": "GitHub Actions"
+    }
+  ]
+}

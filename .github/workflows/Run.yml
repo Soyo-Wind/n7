@@ -10,6 +10,9 @@ on:
       - dev
       - root
 
+env:
+  LLVM_MAJOR: "22"
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -19,22 +22,26 @@ jobs:
       - name: Install
         run: |
           sudo apt update
-          sudo apt install --no-install-recommends -y qemu-system-x86 clang-22 llvm-22 lld-22
+          sudo apt install --no-install-recommends -y \
+            qemu-system-x86 \
+            clang-${{ env.LLVM_MAJOR }} \
+            llvm-${{ env.LLVM_MAJOR }} \
+            lld-${{ env.LLVM_MAJOR }}
       - name: Build
         env:
-          CC: clang-22
-          LD: ld.lld-22
-          OBJCOPY: llvm-objcopy-22
+          CC: clang-${{ env.LLVM_MAJOR }}
+          LD: ld.lld-${{ env.LLVM_MAJOR }}
+          OBJCOPY: llvm-objcopy-${{ env.LLVM_MAJOR }}
         run: |
           chmod +x build.sh
           ./build.sh build
       - name: Run normal
         env:
-          OBJCOPY: llvm-objcopy-22
+          OBJCOPY: llvm-objcopy-${{ env.LLVM_MAJOR }}
         run: ./build.sh run
       - name: Run max
         env:
-          OBJCOPY: llvm-objcopy-22
+          OBJCOPY: llvm-objcopy-${{ env.LLVM_MAJOR }}
           QEMUARGS: "-cpu max"
         run: ./build.sh run
       - name: Organize build
@@ -42,5 +49,5 @@ jobs:
       - name: Upload
         uses: actions/upload-artifact@v7
         with:
-            name: artifact
-            path: build/
+          name: artifact
+          path: build/
