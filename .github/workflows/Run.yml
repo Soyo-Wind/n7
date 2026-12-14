@@ -8,6 +8,16 @@ on:
   pull_request:
     branches:
       - root
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CC: clang-22
+  LD: ld.lld
+  OBJCOPY: llvm22-objcopy
+  OBJDUMP: llvm22-objdump
+  PYTHON: python3
 
 jobs:
   build:
@@ -17,33 +27,27 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
 
       - name: Check tool
         run: |
-           clang-22 --version
-           ld.lld --version
-           llvm22-objcopy --version
-           llvm22-objdump --version
-           python3 --version
+           ${{ env.CC }} --version
+           ${{ env.LD }} --version
+           ${{ env.OBJCOPY }} --version
+           ${{ env.OBJDUMP }} --version
+           ${{ env.PYTHON }} --version
 
       - name: Build
-        env:
-          CC: clang-22
-          LD: ld.lld
-          OBJCOPY: llvm22-objcopy
-          OBJDUMP: llvm22-objdump
         run: |
           chmod +x build.sh
           ./build.sh build
 
       - name: Run normal
-        env:
-          OBJCOPY: llvm22-objcopy
         run: ./build.sh run
 
       - name: Run max
         env:
-          OBJCOPY: llvm22-objcopy
           QEMUARGS: "-cpu max"
         run: ./build.sh run
 
@@ -55,3 +59,4 @@ jobs:
         with:
           name: artifact
           path: build/
+          retention-days: 3
