@@ -11,31 +11,16 @@ on:
 
 env:
   LLVM_MAJOR: "22"
-  PYTHON_MIN_VERSION: "3.9"
 
 jobs:
   build:
-    runs-on: ubuntu-slim
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/soyo-wind/n16-ci:latest
 
     steps:
       - uses: actions/checkout@v7
-      - name: Install
-        run: |
-          sudo apt-get update
-          sudo apt-get install --no-install-recommends -y \
-            qemu-system-x86 \
-            clang-${{ env.LLVM_MAJOR }} \
-            llvm-${{ env.LLVM_MAJOR }} \
-            lld-${{ env.LLVM_MAJOR }} \
-            python3
-      - name: Verify Python version (>= ${{ env.PYTHON_MIN_VERSION }})
-        run: |
-          python3 --version
-          python3 -c '
-          import os, sys
-          min_ver = tuple(map(int, os.environ["PYTHON_MIN_VERSION"].split(".")))
-          assert sys.version_info[:2] >= min_ver, f"Python {min_ver[0]}.{min_ver[1]}+ is required, got {sys.version}"
-          '
+
       - name: Build
         env:
           CC: clang-${{ env.LLVM_MAJOR }}
@@ -44,17 +29,21 @@ jobs:
         run: |
           chmod +x build.sh
           ./build.sh build
+
       - name: Run normal
         env:
           OBJCOPY: llvm-objcopy-${{ env.LLVM_MAJOR }}
         run: ./build.sh run
+
       - name: Run max
         env:
           OBJCOPY: llvm-objcopy-${{ env.LLVM_MAJOR }}
           QEMUARGS: "-cpu max"
         run: ./build.sh run
+
       - name: Organize artifacts
         run: ./build.sh rel
+
       - name: Upload
         uses: actions/upload-artifact@v7
         with:
