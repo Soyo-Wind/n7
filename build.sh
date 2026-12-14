@@ -12,7 +12,7 @@ trans_arch_name() {
 : "${CC:=clang}"
 : "${LD:=ld.lld}"
 : "${OBJCOPY:=llvm-objcopy}"
-: "${OBJDUMP:=llvm-objdump-22}"
+: "${OBJDUMP:=llvm-objdump}"
 : "${PYTHON:=python3}"
 : "${QEMU:=qemu-system-x86_64}"
 : "${QEMUARGS:=-cpu qemu64}"
