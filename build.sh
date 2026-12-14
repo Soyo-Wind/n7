@@ -138,6 +138,7 @@ build_loader() {
             cat "${ll_in}"
         } > "${ll_tmp}"
         "${CC}" "${LLFLAGS_BOOT[@]}" -c "${ll_tmp}" -o "${obj}"
+        rm "${ll_tmp}"
         OBJS+=("${obj}")
     done
 
@@ -191,8 +192,8 @@ run() {
     return "${status}"
 }
 
-clean_release() {
-    echo "Cleaning for release"
+clean_art() {
+    echo "Cleaning for artifacts"
     find "${BUILD_DRV}" -maxdepth 1 -type f ! -name "*.nov" -delete
     rm -rf "${BUILD_PAYLOAD}"
 }
@@ -203,6 +204,6 @@ case "${1:-build}" in
     build) build ;;
     run)   run   ;;
     clean) clean ;;
-    rel)   clean_release ;;
-    *)     echo "Usage $0 [build|run|clean|rel]" >&2; exit 1 ;;
+    art)   clean_art ;;
+    *)     echo "Usage $0 [build|run|clean|art]" >&2; exit 1 ;;
 esac
