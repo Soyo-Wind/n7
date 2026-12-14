@@ -23,6 +23,7 @@ jobs:
            clang-22 --version
            ld.lld --version
            llvm22-objcopy --version
+           llvm22-objdump --version
            python3 --version
 
       - name: Build
@@ -30,6 +31,7 @@ jobs:
           CC: clang-22
           LD: ld.lld
           OBJCOPY: llvm22-objcopy
+          OBJDUMP: llvm22-objdump
         run: |
           chmod +x build.sh
           ./build.sh build
