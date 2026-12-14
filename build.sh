@@ -198,6 +198,15 @@ clean_art() {
     rm -rf "${BUILD_PAYLOAD}"
 }
 
+clean_rel() {
+    echo "Cleaning for release"
+    clean_art
+    rm "${BUILD_LOAD}/boot_entry.o"
+    mkdir "${BUILD_DIR}/loader"
+    cp "${ARCH}/boot_entry.s" "${BUILD_DIR}/loader"
+    mkdir "${BUILD_DIR}/payload"
+}
+
 adjust
 
 case "${1:-build}" in
@@ -205,5 +214,6 @@ case "${1:-build}" in
     run)   run   ;;
     clean) clean ;;
     art)   clean_art ;;
-    *)     echo "Usage $0 [build|run|clean|art]" >&2; exit 1 ;;
+    rel)   clean_rel ;;
+    *)     echo "Usage $0 [build|run|clean|art|rel]" >&2; exit 1 ;;
 esac
