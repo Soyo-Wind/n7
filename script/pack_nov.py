@@ -29,7 +29,7 @@ CAP_V4 = CAP_V3 | NOV_CAP_X86_64_V4
 
 
 def read_symbols(elf_path: Path) -> dict[str, tuple[int, int, str]]:
-    objdump = os.environ.get("OBJDUMP", "llvm-objdump-22")
+    objdump = os.environ.get("OBJDUMP", "llvm-objdump")
     output = subprocess.check_output([objdump, "-t", str(elf_path)], text=True)
     symbols: dict[str, tuple[int, int, str]] = {}
     for line in output.splitlines():
