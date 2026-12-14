@@ -9,49 +9,67 @@ on:
     branches:
       - root
 
+# 同じPRに新しいコミットがプッシュされたら古い実行をキャンセル
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CC: clang-22
+  LD: ld.lld
+  OBJCOPY: llvm22-objcopy
+  OBJDUMP: llvm22-objdump
+
 jobs:
   build:
     runs-on: ubuntu-latest
     container:
       image: ghcr.io/soyo-wind/n16-ci:latest
-
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
 
-      - name: Check tool
-        run: |
-           clang-22 --version
-           ld.lld --version
-           llvm22-objcopy --version
-           llvm22-objdump --version
-           python3 --version
-
-      - name: Build
-        env:
-          CC: clang-22
-          LD: ld.lld
-          OBJCOPY: llvm22-objcopy
-          OBJDUMP: llvm22-objdump
+      - name: Build & Organize artifacts
         run: |
           chmod +x build.sh
           ./build.sh build
+          ./build.sh rel
 
-      - name: Run normal
-        env:
-          OBJCOPY: llvm22-objcopy
-        run: ./build.sh run
-
-      - name: Run max
-        env:
-          OBJCOPY: llvm22-objcopy
-          QEMUARGS: "-cpu max"
-        run: ./build.sh run
-
-      - name: Organize artifacts
-        run: ./build.sh rel
-
-      - name: Upload
-        uses: actions/upload-artifact@v7
+      - name: Upload build for tests
+        uses: actions/upload-artifact@v4
         with:
-          name: artifact
+          name: build-output
           path: build/
+          retention-days: 3 # 一時ファイル
+
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/soyo-wind/n16-ci:latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: normal
+            qemu_args: ""
+          - name: max
+            qemu_args: "-cpu max"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: Download build
+        uses: actions/download-artifact@v4
+        with:
+          name: build-output
+          path: build/
+
+      - name: Run ${{ matrix.name }}
+        env:
+          QEMUARGS: ${{ matrix.qemu_args }}
+        run: |
+          chmod +x build.sh
+          ./build.sh run
