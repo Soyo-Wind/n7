@@ -52,7 +52,7 @@ jobs:
         run: ./build.sh run
 
       - name: Organize artifacts
-        run: ./build.sh rel
+        run: ./build.sh art
 
       - name: Upload
         uses: actions/upload-artifact@v7
