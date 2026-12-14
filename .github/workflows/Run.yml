@@ -9,9 +9,6 @@ on:
     branches:
       - root
 
-env:
-  LLVM_MAJOR: "22"
-
 jobs:
   build:
     runs-on: ubuntu-latest
