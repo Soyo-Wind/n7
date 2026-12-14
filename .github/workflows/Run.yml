@@ -15,14 +15,14 @@ env:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
 
     steps:
       - uses: actions/checkout@v7
       - name: Install
         run: |
-          sudo apt update
-          sudo apt install --no-install-recommends -y \
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
             qemu-system-x86 \
             clang-${{ env.LLVM_MAJOR }} \
             llvm-${{ env.LLVM_MAJOR }} \
