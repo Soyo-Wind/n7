@@ -20,28 +20,28 @@ jobs:
 
       - name: Check tool
         run: |
-           clang --version
+           clang-22 --version
            ld.lld --version
-           llvm-objcopy --version
+           llvm22-objcopy --version
            python3 --version
 
       - name: Build
         env:
-          CC: clang
+          CC: clang-22
           LD: ld.lld
-          OBJCOPY: llvm-objcopy
+          OBJCOPY: llvm22-objcopy
         run: |
           chmod +x build.sh
           ./build.sh build
 
       - name: Run normal
         env:
-          OBJCOPY: llvm-objcopy
+          OBJCOPY: llvm22-objcopy
         run: ./build.sh run
 
       - name: Run max
         env:
-          OBJCOPY: llvm-objcopy
+          OBJCOPY: llvm22-objcopy
           QEMUARGS: "-cpu max"
         run: ./build.sh run
 
