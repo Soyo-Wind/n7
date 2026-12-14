@@ -4,18 +4,9 @@
 #include "nov_driver_fmt.h"
 #include "nov_patch.h"
 #include "nov_irq.h"
+#include "io.h"
 
-/* --- I/O & CPUID ヘルパー --- */
-
-static inline void outb(uint16_t port, uint8_t val) {
-    __asm__ volatile("outb %0, %1" : : "a"(val), "Nd"(port));
-}
-
-static inline uint8_t inb(uint16_t port) {
-    uint8_t ret;
-    __asm__ volatile("inb %1, %0" : "=a"(ret) : "Nd"(port));
-    return ret;
-}
+/* --- CPUID ヘルパー --- */
 
 static inline void cpuid(uint32_t leaf, uint32_t subleaf,
                          uint32_t *eax, uint32_t *ebx, uint32_t *ecx, uint32_t *edx) {
@@ -76,22 +67,22 @@ static uint64_t calibrate_freq_pit(void) {
     const uint32_t pit_hz = 1193182;
     const uint16_t target_ticks = 11932; /* 約 10ms */
 
-    uint8_t port61 = inb(0x61);
-    outb(0x61, (port61 & ~0x02) | 0x01);
+    uint8_t port61 = arch_port_inb(0x61);
+    arch_port_outb(0x61, (port61 & ~0x02) | 0x01);
 
-    outb(0x43, 0xB0);
-    outb(0x42, (uint8_t)(target_ticks & 0xFF));
-    outb(0x42, (uint8_t)((target_ticks >> 8) & 0xFF));
+    arch_port_outb(0x43, 0xB0);
+    arch_port_outb(0x42, (uint8_t)(target_ticks & 0xFF));
+    arch_port_outb(0x42, (uint8_t)((target_ticks >> 8) & 0xFF));
 
     uint64_t start = nov_tsc_read_hw();
 
-    while ((inb(0x61) & 0x20) == 0) {
+    while ((arch_port_inb(0x61) & 0x20) == 0) {
         __asm__ volatile("pause");
     }
 
     uint64_t end = nov_tsc_read_hw();
 
-    outb(0x61, port61);
+    arch_port_outb(0x61, port61);
 
     uint64_t elapsed_tsc = (end > start) ? (end - start) : 1;
     return (elapsed_tsc * (uint64_t)pit_hz) / (uint64_t)target_ticks;
