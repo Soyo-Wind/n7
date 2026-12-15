@@ -97,6 +97,7 @@ build_drivers() {
 
         echo "    Packing ${place}"
         "${PYTHON}" script/pack_nov.py "${pack_args[@]}" "${BUILD_DRV}/${label}.nov" "${tag}"
+        echo "EMBED_DRIVER \"build/driver/${label}.nov\"" >> drvlist-name
     done < drvlist
 }
 
@@ -138,6 +139,7 @@ build_loader() {
             cat "${ll_in}"
         } > "${ll_tmp}"
         "${CC}" "${LLFLAGS_BOOT[@]}" -c "${ll_tmp}" -o "${obj}"
+        rm "${ll_tmp}"
         OBJS+=("${obj}")
     done
 
@@ -191,10 +193,19 @@ run() {
     return "${status}"
 }
 
-clean_release() {
-    echo "Cleaning for release"
+clean_art() {
+    echo "Cleaning for artifacts"
     find "${BUILD_DRV}" -maxdepth 1 -type f ! -name "*.nov" -delete
     rm -rf "${BUILD_PAYLOAD}"
+}
+
+clean_rel() {
+    echo "Cleaning for release"
+    clean_art
+    rm "${BUILD_LOAD}/boot_entry.o"
+    mkdir "${BUILD_DIR}/loader"
+    cp "${ARCH}/boot_entry.s" "${BUILD_DIR}/loader"
+    mkdir "${BUILD_DIR}/payload"
 }
 
 adjust
@@ -203,6 +214,7 @@ case "${1:-build}" in
     build) build ;;
     run)   run   ;;
     clean) clean ;;
-    rel)   clean_release ;;
-    *)     echo "Usage $0 [build|run|clean|rel]" >&2; exit 1 ;;
+    art)   clean_art ;;
+    rel)   clean_rel ;;
+    *)     echo "Usage $0 [build|run|clean|art|rel]" >&2; exit 1 ;;
 esac

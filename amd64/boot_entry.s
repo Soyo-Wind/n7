@@ -20,7 +20,7 @@ boot_stack_top:
 .macro EMBED_DRIVER name
     .section .rodata
     .align 16
-1:  .incbin "build/driver/\name\().nov"
+1:  .incbin "\name"
 2:
     .section .rodata.drivers, "a"
     .quad 1b          /* buf  (開始アドレス) */
@@ -44,10 +44,7 @@ gdt64_ptr:
 .global embedded_drivers_end
 embedded_drivers_start:
 
-EMBED_DRIVER "serial_debug"
-EMBED_DRIVER "power"
-EMBED_DRIVER "vga"
-EMBED_DRIVER "timer"
+.include "drvlist-name"
 
 embedded_drivers_end:
 
