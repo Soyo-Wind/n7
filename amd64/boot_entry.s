@@ -44,10 +44,7 @@ gdt64_ptr:
 .global embedded_drivers_end
 embedded_drivers_start:
 
-EMBED_DRIVER "serial_debug"
-EMBED_DRIVER "power"
-EMBED_DRIVER "vga"
-EMBED_DRIVER "timer"
+.incbin "drvlist-name"
 
 embedded_drivers_end:
 
