@@ -31,7 +31,7 @@ OBJS=()
 ASFLAGS_COMMON=(--target="${TARGET}" -std=c99 -Wall -Wextra -Iheader -I"${ARCH}")
 CFLAGS_COMMON=("${ASFLAGS_COMMON[@]}" -ffreestanding -fno-builtin -fno-stack-protector -mno-red-zone -fno-asynchronous-unwind-tables)
 
-CFLAGS_DRV_BASE=("${CFLAGS_COMMON[@]}" -O2 -flto=thin -DNDEBUG -march=${ARCHT} -fPIC -fno-plt)
+CFLAGS_DRV_BASE=("${CFLAGS_COMMON[@]}" -O2 -flto=thin -DNDEBUG -march=${ARCHT} -fPIC -fno-plt -Idriver)
 CFLAGS_DRV_V2=("${CFLAGS_DRV_BASE[@]/-march=${ARCHT}/-march=${ARCHT}-v2}" -DNOV_TARGET_V2)
 CFLAGS_DRV_V3=("${CFLAGS_DRV_BASE[@]/-march=${ARCHT}/-march=${ARCHT}-v3}" -DNOV_TARGET_V2)
 CFLAGS_DRV_V4=("${CFLAGS_DRV_BASE[@]/-march=${ARCHT}/-march=${ARCHT}-v4}" -DNOV_TARGET_V2)
