@@ -206,6 +206,7 @@ clean_rel() {
     mkdir "${BUILD_DIR}/loader"
     cp "${ARCH}/boot_entry.s" "${BUILD_DIR}/loader"
     mkdir "${BUILD_DIR}/payload"
+    cp -r header "${BUILD_DIR}/"
 }
 
 adjust
