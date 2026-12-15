@@ -97,7 +97,7 @@ build_drivers() {
 
         echo "    Packing ${place}"
         "${PYTHON}" script/pack_nov.py "${pack_args[@]}" "${BUILD_DRV}/${label}.nov" "${tag}"
-        echo "EMBED_DRIVER \"${label}\"" >> drvlist-name
+        echo "EMBED_DRIVER \"build/driver/${label}.nov\"" >> drvlist-name
     done < drvlist
 }
 
