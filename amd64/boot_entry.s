@@ -44,7 +44,7 @@ gdt64_ptr:
 .global embedded_drivers_end
 embedded_drivers_start:
 
-.incbin "drvlist-name"
+.include "drvlist-name"
 
 embedded_drivers_end:
 
