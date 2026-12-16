@@ -186,12 +186,12 @@ run() {
         ${QEMUARGS} \
         -no-reboot | tee -a $GITHUB_STEP_SUMMARY || status=$?
 
+    echo "```" >> $GITHUB_STEP_SUMMARY
+
     if [[ "${status}" -eq 0 || "${status}" -eq 33 ]]; then
         echo "Guest powered off (QEMU exit status ${status})"
         return 0
     fi
-
-    echo "```" >> $GITHUB_STEP_SUMMARY
 
     echo "QEMU exited with status ${status}" >&2
     return "${status}"
