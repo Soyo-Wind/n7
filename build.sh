@@ -166,7 +166,7 @@ build() {
     local human_size byte_size
     human_size=$(ls -lh "${BUILD_DIR}/nov_boot.elf" | awk '{print $5}')
     byte_size=$(ls -l "${BUILD_DIR}/nov_boot.elf" | awk '{print $5}')
-    echo "Build complete: ${BUILD_DIR}/nov_boot.elf (size: ${human_size}(${byte_size}))"
+    echo "### Build complete: ${BUILD_DIR}/nov_boot.elf (size: ${human_size}(${byte_size}))" | tee -a $GITHUB_STEP_SUMMARY
 }
 
 run() {
@@ -174,6 +174,7 @@ run() {
     echo "Converting ELF-Type ${BUILD_DIR}/nov_boot.elf"
     "${OBJCOPY}" -O elf32-i386 "${BUILD_DIR}/nov_boot.elf" "${elf32}"
 
+    echo "### QEMU_FLAGS: '${QEMUARGS}'" >> $GITHUB_STEP_SUMMARY
     echo "Booting QEMU; expected shutdown exits with status 0 or 33"
     local status=0
     timeout 10s "${QEMU}" \
@@ -182,7 +183,7 @@ run() {
         -display none \
         -device isa-debug-exit,iobase=0xf4,iosize=0x04 \
         ${QEMUARGS} \
-        -no-reboot || status=$?
+        -no-reboot || status=$? | tee -a $GITHUB_STEP_SUMMARY
 
     if [[ "${status}" -eq 0 || "${status}" -eq 33 ]]; then
         echo "Guest powered off (QEMU exit status ${status})"
