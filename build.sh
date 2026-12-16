@@ -211,7 +211,6 @@ run() {
 
     local qemu_extra=()
     if [[ -n "\${QEMUARGS}" ]]; then
-        # スペース区切りのQEMUオプションを配列に展開
         read -r -a qemu_extra <<< "\${QEMUARGS}"
     fi
 
