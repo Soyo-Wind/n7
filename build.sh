@@ -178,20 +178,19 @@ run() {
     echo "```" >> $GITHUB_STEP_SUMMARY
     echo "Booting QEMU; expected shutdown exits with status 0 or 33"
     local status=0
+
     {
-        timeout 10s "${QEMU}" \
-        -kernel "${elf32}" \
-        -serial stdio \
-        -display none \
-        -device isa-debug-exit,iobase=0xf4,iosize=0x04 \
-        ${QEMUARGS} \
-        -no-reboot
-    } 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+       echo '```text'
+       timeout 10s "\${QEMU}" \
+          -kernel "\${elf32}" \
+          -serial stdio \
+          -display none \
+          -device isa-debug-exit,iobase=0xf4,iosize=0x04 \
+          \${QEMUARGS} \
+          -no-reboot || status=\$?
+        echo '```'
+} 2>&1 | tee -a "${GITHUB_STEP_SUMMARY}"
 
-status=${PIPESTATUS[0]}
-
-
-    echo "```" >> $GITHUB_STEP_SUMMARY
 
     if [[ "${status}" -eq 0 || "${status}" -eq 33 ]]; then
         echo "Guest powered off (QEMU exit status ${status})"
