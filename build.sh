@@ -183,7 +183,7 @@ run() {
         -display none \
         -device isa-debug-exit,iobase=0xf4,iosize=0x04 \
         ${QEMUARGS} \
-        -no-reboot || status=$? | tee -a $GITHUB_STEP_SUMMARY
+        -no-reboot | tee -a $GITHUB_STEP_SUMMARY || status=$?
 
     if [[ "${status}" -eq 0 || "${status}" -eq 33 ]]; then
         echo "Guest powered off (QEMU exit status ${status})"
