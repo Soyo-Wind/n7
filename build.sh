@@ -178,13 +178,18 @@ run() {
     echo "```" >> $GITHUB_STEP_SUMMARY
     echo "Booting QEMU; expected shutdown exits with status 0 or 33"
     local status=0
-    timeout 10s "${QEMU}" \
+    {
+        timeout 10s "${QEMU}" \
         -kernel "${elf32}" \
         -serial stdio \
         -display none \
         -device isa-debug-exit,iobase=0xf4,iosize=0x04 \
         ${QEMUARGS} \
-        -no-reboot | tee -a $GITHUB_STEP_SUMMARY || status=$?
+        -no-reboot
+    } 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+
+status=${PIPESTATUS[0]}
+
 
     echo "```" >> $GITHUB_STEP_SUMMARY
 
