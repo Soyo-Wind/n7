@@ -174,7 +174,7 @@ run() {
     echo "Converting ELF-Type ${BUILD_DIR}/nov_boot.elf"
     "${OBJCOPY}" -O elf32-i386 "${BUILD_DIR}/nov_boot.elf" "${elf32}"
 
-    echo "### QEMU_FLAGS: '${QEMUARGS}'" >> $GITHUB_STEP_SUMMARY
+    echo "### QEMU_FLAGS: '${QEMUARGS}'\n```" >> $GITHUB_STEP_SUMMARY
     echo "Booting QEMU; expected shutdown exits with status 0 or 33"
     local status=0
     timeout 10s "${QEMU}" \
@@ -189,6 +189,8 @@ run() {
         echo "Guest powered off (QEMU exit status ${status})"
         return 0
     fi
+
+    echo "```" >> $GITHUB_STEP_SUMMARY
 
     echo "QEMU exited with status ${status}" >&2
     return "${status}"
