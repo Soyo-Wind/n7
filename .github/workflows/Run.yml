@@ -58,17 +58,27 @@ jobs:
 
       - name: Run normal
         id: run_normal
+        continue-on-error: true
         run: |
+          set +e
           set -o pipefail
           ./build.sh run 2>&1 | tee .ci-logs/run-normal.log
+          rc=${PIPESTATUS[0]}
+          echo "$rc" > .ci-logs/run-normal.exitcode
+          exit "$rc"
 
       - name: Run max
         id: run_max
+        continue-on-error: true
         env:
           QEMUARGS: "-cpu max"
         run: |
+          set +e
           set -o pipefail
           ./build.sh run 2>&1 | tee .ci-logs/run-max.log
+          rc=${PIPESTATUS[0]}
+          echo "$rc" > .ci-logs/run-max.exitcode
+          exit "$rc"
 
       - name: Organize artifacts
         id: organize_artifacts
@@ -91,11 +101,11 @@ jobs:
           from pathlib import Path
 
           steps = [
-              ("Check tool", "OUTCOME_CHECK_TOOL", ".ci-logs/check-tool.log"),
-              ("Build", "OUTCOME_BUILD", ".ci-logs/build.log"),
-              ("Run normal", "OUTCOME_RUN_NORMAL", ".ci-logs/run-normal.log"),
-              ("Run max", "OUTCOME_RUN_MAX", ".ci-logs/run-max.log"),
-              ("Organize artifacts", "OUTCOME_ORGANIZE_ARTIFACTS", ".ci-logs/organize-artifacts.log"),
+              ("Check tool", "OUTCOME_CHECK_TOOL", ".ci-logs/check-tool.log", None),
+              ("Build", "OUTCOME_BUILD", ".ci-logs/build.log", None),
+              ("Run normal", "OUTCOME_RUN_NORMAL", ".ci-logs/run-normal.log", ".ci-logs/run-normal.exitcode"),
+              ("Run max", "OUTCOME_RUN_MAX", ".ci-logs/run-max.log", ".ci-logs/run-max.exitcode"),
+              ("Organize artifacts", "OUTCOME_ORGANIZE_ARTIFACTS", ".ci-logs/organize-artifacts.log", None),
           ]
 
           def badge(outcome: str) -> str:
@@ -104,7 +114,16 @@ jobs:
                   "failure": "failure",
                   "cancelled": "cancelled",
                   "skipped": "skipped",
-              }.get(outcome, f"? {outcome or 'unknown'}")
+              }.get(outcome, f"{outcome or 'unknown'}")
+
+          def read_exit_code(code_path: str | None) -> str:
+              if not code_path:
+                  return "-"
+              p = Path(code_path)
+              if not p.exists():
+                  return "-"
+              val = p.read_text(encoding="utf-8", errors="replace").strip()
+              return f"`{val}`" if val else "-"
 
           def read_log(path_str: str, max_chars: int = 10000) -> str:
               p = Path(path_str)
@@ -115,6 +134,25 @@ jobs:
                   return f"...(truncated, showing last {max_chars} chars)...\n" + text[-max_chars:]
               return text
 
+          def human_size(num_bytes: int) -> str:
+              units = ["B", "KB", "MB", "GB"]
+              size = float(num_bytes)
+              for u in units:
+                  if size < 1024.0 or u == units[-1]:
+                      return f"{size:.1f} {u}" if u != "B" else f"{int(size)} B"
+                  size /= 1024.0
+
+          def collect_elf_sizes() -> list[tuple[str, int]]:
+              candidates = [
+                  Path("build/nov_boot.elf"),
+                  Path("build/nov_boot32.elf"),
+              ]
+              found: list[tuple[str, int]] = []
+              for p in candidates:
+                  if p.is_file():
+                      found.append((str(p), p.stat().st_size))
+              return found
+
           run_url = f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
           marker = "<!-- run-test-sticky-comment -->"
 
@@ -124,18 +162,37 @@ jobs:
               "",
               f"[Workflow Run]({run_url})",
               "",
-              "| Step | Status |",
-              "| --- | --- |",
+              "| Step | Status | Exit Code |",
+              "| --- | --- | --- |",
           ]
 
           sections = []
-          for title, env_key, log_path in steps:
+          for title, env_key, log_path, code_path in steps:
               outcome = os.environ.get(env_key, "")
-              lines.append(f"| {title} | {badge(outcome)} |")
+              exit_str = read_exit_code(code_path)
+              lines.append(f"| {title} | {badge(outcome)} | {exit_str} |")
               body = read_log(log_path)
+              exit_note = f" (exit: {exit_str})" if code_path and exit_str != "-" else ""
               sections.append(
-                  f"<details><summary>{title} ({outcome or 'skipped'})</summary>\n\n```text\n{body}\n```\n</details>"
+                  f"<details><summary>{title} ({outcome or 'skipped'}{exit_note})</summary>\n\n```text\n{body}\n```\n</details>"
               )
+
+          if os.environ.get("OUTCOME_BUILD") == "success":
+              elfs = collect_elf_sizes()
+              lines.extend([
+                  "",
+                  "### ELF Size",
+                  "",
+              ])
+              if elfs:
+                  lines.extend([
+                      "| File | Size | Bytes |",
+                      "| --- | --- | --- |",
+                  ])
+                  for path_str, size_bytes in elfs:
+                      lines.append(f"| `{path_str}` | {human_size(size_bytes)} | {size_bytes:,} |")
+              else:
+                  lines.append("_`build/nov_boot.elf` not found._")
 
           report_md = "\n".join(lines) + "\n\n" + "\n\n".join(sections)
 
