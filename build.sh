@@ -171,10 +171,8 @@ build() {
 
 run() {
     local elf32="${BUILD_DIR}/nov_boot32.elf"
-    echo "Converting ELF-Type ${BUILD_DIR}/nov_boot.elf"
     "${OBJCOPY}" -O elf32-i386 "${BUILD_DIR}/nov_boot.elf" "${elf32}"
 
-    echo "Booting QEMU; expected shutdown exits with status 0 or 33"
     local status=0
     timeout 10s "${QEMU}" \
         -kernel "${elf32}" \
@@ -183,11 +181,6 @@ run() {
         -device isa-debug-exit,iobase=0xf4,iosize=0x04 \
         ${QEMUARGS} \
         -no-reboot || status=$?
-
-    if [[ "${status}" -eq 0 || "${status}" -eq 33 ]]; then
-        echo "Guest powered off (QEMU exit status ${status})"
-        return 0
-    fi
 
     echo "QEMU exited with status ${status}" >&2
     return "${status}"

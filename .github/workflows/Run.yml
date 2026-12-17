@@ -3,11 +3,13 @@ name: Run test
 permissions:
   contents: read
   actions: read
+  pull-requests: write
 
 on:
   pull_request:
     branches:
       - root
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -30,29 +32,228 @@ jobs:
         with:
           fetch-depth: 1
 
+      - name: Initialize log dir
+        run: mkdir -p .ci-logs
+
       - name: Check tool
+        id: check_tool
         run: |
-           ${{ env.CC }} --version
-           ${{ env.LD }} --version
-           ${{ env.OBJCOPY }} --version
-           ${{ env.OBJDUMP }} --version
-           ${{ env.PYTHON }} --version
+          set -o pipefail
+          {
+            ${{ env.CC }} --version
+            ${{ env.LD }} --version
+            ${{ env.OBJCOPY }} --version
+            ${{ env.OBJDUMP }} --version
+            ${{ env.PYTHON }} --version
+          } 2>&1 | tee .ci-logs/check-tool.log
 
       - name: Build
+        id: build
         run: |
-          chmod +x build.sh
-          ./build.sh build
+          set -o pipefail
+          {
+            chmod +x build.sh
+            ./build.sh build
+          } 2>&1 | tee .ci-logs/build.log
 
       - name: Run normal
-        run: ./build.sh run
+        id: run_normal
+        continue-on-error: true
+        shell: bash
+        run: |
+          set +e
+          set -o pipefail
+          ./build.sh run 2>&1 | tee .ci-logs/run-normal.log
+          rc=${PIPESTATUS[0]}
+          echo "$rc" > .ci-logs/run-normal.exitcode
+          exit "$rc"
 
       - name: Run max
+        id: run_max
+        continue-on-error: true
+        shell: bash
         env:
           QEMUARGS: "-cpu max"
-        run: ./build.sh run
+        run: |
+          set +e
+          set -o pipefail
+          ./build.sh run 2>&1 | tee .ci-logs/run-max.log
+          rc=${PIPESTATUS[0]}
+          echo "$rc" > .ci-logs/run-max.exitcode
+          exit "$rc"
 
       - name: Organize artifacts
-        run: ./build.sh art
+        id: organize_artifacts
+        run: |
+          set -o pipefail
+          ./build.sh art 2>&1 | tee .ci-logs/organize-artifacts.log
+
+      - name: Write job summary and report payload
+        if: always()
+        id: report
+        env:
+          OUTCOME_CHECK_TOOL: ${{ steps.check_tool.outcome }}
+          OUTCOME_BUILD: ${{ steps.build.outcome }}
+          OUTCOME_RUN_NORMAL: ${{ steps.run_normal.outcome }}
+          OUTCOME_RUN_MAX: ${{ steps.run_max.outcome }}
+          OUTCOME_ORGANIZE_ARTIFACTS: ${{ steps.organize_artifacts.outcome }}
+        run: |
+          python3 - <<'EOF'
+          import os
+          from pathlib import Path
+
+          steps = [
+              ("Check tool", "OUTCOME_CHECK_TOOL", ".ci-logs/check-tool.log", None),
+              ("Build", "OUTCOME_BUILD", ".ci-logs/build.log", None),
+              ("Run normal", "OUTCOME_RUN_NORMAL", ".ci-logs/run-normal.log", ".ci-logs/run-normal.exitcode"),
+              ("Run max", "OUTCOME_RUN_MAX", ".ci-logs/run-max.log", ".ci-logs/run-max.exitcode"),
+              ("Organize artifacts", "OUTCOME_ORGANIZE_ARTIFACTS", ".ci-logs/organize-artifacts.log", None),
+          ]
+
+          def badge(outcome: str) -> str:
+              return {
+                  "success": "O",
+                  "failure": "F",
+                  "cancelled": "C",
+                  "skipped": "S",
+              }.get(outcome, f"{outcome or 'U'}")
+
+          def read_exit_code(code_path: str | None) -> str:
+              if not code_path:
+                  return "-"
+              p = Path(code_path)
+              if not p.exists():
+                  return "-"
+              val = p.read_text(encoding="utf-8", errors="replace").strip()
+              return f"`{val}`" if val else "-"
+
+          def read_log(path_str: str, max_chars: int = 10000) -> str:
+              p = Path(path_str)
+              if not p.exists():
+                  return "(no output)"
+              text = p.read_text(encoding="utf-8", errors="replace").replace("```", "`\u200b``")
+              if len(text) > max_chars:
+                  return f"...(truncated, showing last {max_chars} chars)...\n" + text[-max_chars:]
+              return text
+
+          def human_size(num_bytes: int) -> str:
+              units = ["B", "KB", "MB", "GB"]
+              size = float(num_bytes)
+              for u in units:
+                  if size < 1024.0 or u == units[-1]:
+                      return f"{size:.1f} {u}" if u != "B" else f"{int(size)} B"
+                  size /= 1024.0
+
+          def collect_elf_sizes() -> list[tuple[str, int]]:
+              candidates = [
+                  Path("build/nov_boot.elf"),
+                  Path("build/nov_boot32.elf"),
+              ]
+              found: list[tuple[str, int]] = []
+              for p in candidates:
+                  if p.is_file():
+                      found.append((str(p), p.stat().st_size))
+              return found
+
+          run_url = f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
+          marker = "<!-- run-test-sticky-comment -->"
+
+          lines = [
+              marker,
+              f"## Test Results (`{os.environ['GITHUB_SHA'][:7]}`)",
+              "",
+              f"[Workflow Run]({run_url})",
+              "",
+              "| Step | Status | Exit Code |",
+              "| --- | --- | --- |",
+          ]
+
+          sections = []
+          for title, env_key, log_path, code_path in steps:
+              outcome = os.environ.get(env_key, "")
+              exit_str = read_exit_code(code_path)
+              lines.append(f"| {title} | {badge(outcome)} | {exit_str} |")
+              body = read_log(log_path)
+              exit_note = f" (exit: {exit_str})" if code_path and exit_str != "-" else ""
+              sections.append(
+                  f"<details><summary>{title} ({outcome or 'skipped'}{exit_note})</summary>\n\n```text\n{body}\n```\n</details>"
+              )
+
+          if os.environ.get("OUTCOME_BUILD") == "success":
+              elfs = collect_elf_sizes()
+              lines.extend([
+                  "",
+                  "### ELF Size",
+                  "",
+              ])
+              if elfs:
+                  lines.extend([
+                      "| File | Size | Bytes |",
+                      "| --- | --- | --- |",
+                  ])
+                  for path_str, size_bytes in elfs:
+                      lines.append(f"| `{path_str}` | {human_size(size_bytes)} | {size_bytes:,} |")
+              else:
+                  lines.append("_`build/nov_boot.elf` not found._")
+
+          report_md = "\n".join(lines) + "\n\n" + "\n\n".join(sections)
+
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as f:
+                  f.write(report_md + "\n")
+
+          Path(".ci-logs/report.md").write_text(report_md, encoding="utf-8")
+          EOF
+
+      - name: Upsert PR sticky comment
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const fs = require('fs');
+            const marker = '<!-- run-test-sticky-comment -->';
+            const logPath = '.ci-logs/report.md';
+
+            let body = fs.existsSync(logPath)
+              ? fs.readFileSync(logPath, 'utf8')
+              : `${marker}\n## Test Results\n\nNo report generated.`;
+
+            const maxLen = 65000;
+            if (body.length > maxLen) {
+              const suffix = '\n\n> ⚠️ Comment truncated due to GitHub size limits.';
+              body = body.slice(0, maxLen - suffix.length) + suffix;
+            }
+
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner,
+              repo,
+              issue_number,
+              per_page: 100,
+            });
+
+            const existing = comments.find(
+              (c) => c.user?.type === 'Bot' && c.body && c.body.includes(marker)
+            );
+
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner,
+                repo,
+                comment_id: existing.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number,
+                body,
+              });
+            }
 
       - name: Upload
         uses: actions/upload-artifact@v7
