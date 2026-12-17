@@ -110,11 +110,11 @@ jobs:
 
           def badge(outcome: str) -> str:
               return {
-                  "success": "success",
-                  "failure": "failure",
-                  "cancelled": "cancelled",
-                  "skipped": "skipped",
-              }.get(outcome, f"{outcome or 'unknown'}")
+                  "success": "O",
+                  "failure": "F",
+                  "cancelled": "C",
+                  "skipped": "S",
+              }.get(outcome, f"{outcome or 'U'}")
 
           def read_exit_code(code_path: str | None) -> str:
               if not code_path:
