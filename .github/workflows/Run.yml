@@ -25,7 +25,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/soyo-wind/n16-ci:latest
+      image: ghcr.io/soyo-wind/n7-ci:latest
 
     steps:
       - uses: actions/checkout@v7
