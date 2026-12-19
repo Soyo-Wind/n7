@@ -1,3 +1,11 @@
+#include <stdint.h>
+#include <stddef.h>
+#include <stdbool.h>
+#include "nov_abi.h"
+#include "nov_driver_fmt.h"
+#include "plat.h"
+#include "cpu.h"
+#include "JII.h"
 
 #define NOV_PERM_R (1U << 0)
 #define NOV_PERM_W (1U << 1)
