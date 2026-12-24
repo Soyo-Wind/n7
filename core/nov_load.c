@@ -521,6 +521,7 @@ static bool load_single_driver(bump_alloc_t *alloc, size_t index, const void *fi
     serial_puts(", tier="); serial_put_dec(verified_tier);
     serial_puts(", code="); serial_put_hex(code_base);
     serial_puts(", mmio="); serial_put_hex(mmio_base);
+    serial_puts(", size="); serial_put_dec(mmio_size);
     serial_puts("]\n");
     return true;
 }
