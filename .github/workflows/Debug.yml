@@ -1,4 +1,4 @@
-name: Run test
+name: Debug Run
 
 permissions:
   contents: read
