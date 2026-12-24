@@ -59,15 +59,16 @@ static nov_fb_fn find_fbdev_driver(const nov_table_t *nov, uint64_t *out_mmio) {
     }
 
     for (size_t i = 0; i < 16; i++) {
-        if (!nov->display[i].raw) {
+        const nov_raw_dev_t *raw = nov->display[i].raw;
+        if (!raw) {
             break;
         }
-        if (str_eq(nov->display[i].raw->name, "fbdev-lfb-drv") ||
-            (nov->display[i].raw->mmio != 0 && nov->display[i].raw->rx != 0)) {
+        if (str_eq(raw->meta.name, "fbdev-lfb-drv") ||
+            (raw->mmio_base != 0 && raw->rx != NULL)) {
             if (out_mmio) {
-                *out_mmio = (uint64_t)nov->display[i].raw->mmio;
+                *out_mmio = (uint64_t)raw->mmio_base;
             }
-            return (nov_fb_fn)nov->display[i].raw->rx;
+            return (nov_fb_fn)raw->rx;
         }
     }
     return NULL;
