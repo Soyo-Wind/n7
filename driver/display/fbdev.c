@@ -1,9 +1,8 @@
-// driver/display/fbdev.c
 #include <stdint.h>
 #include <stddef.h>
 #include "nov_abi.h"
 #include "nov_driver_fmt.h"
-#include "nov_fbdev.h"
+#include "nov_display.h"
 
 // デフォルト値（ctx側が0の場合のフォールバック）
 #define DEFAULT_FB_WIDTH  1024
