@@ -15,12 +15,20 @@
 #define NOV_PERM_W (1U << 1)
 #define NOV_PERM_X (1U << 2)
 
+/* フレームバッファ (fbdev) 用 UID・デフォルト MMIO 情報 */
+#define FBDEV_DEVICE_UID   0x0000000046424456ULL /* "FBDV" */
+#define FBDEV_DEFAULT_ADDR 0xFD000000ULL
+#define FBDEV_DEFAULT_SIZE (4ULL * 1024 * 1024)  /* 1024x768x4 = 3MB をカバーする 4MB */
+
+/* Identity-map する範囲 (4GB = 1GB × 4) */
+#define MAP_GB_COUNT 4
+
 /* 動的に 2MB -> 4KB 分割するためのページテーブルプール (最大 32面 = 64MB分) */
 #define MAX_DYNAMIC_PTS 32
 
 static uint64_t pml4[512] __attribute__((aligned(4096)));
 static uint64_t pdpt[512] __attribute__((aligned(4096)));
-static uint64_t pd[512]   __attribute__((aligned(4096)));
+static uint64_t pd[MAP_GB_COUNT][512] __attribute__((aligned(4096)));
 static uint64_t pt_low[2][512] __attribute__((aligned(4096)));
 static uint64_t pt_pool[MAX_DYNAMIC_PTS][512] __attribute__((aligned(4096)));
 static size_t pt_pool_used = 0;
@@ -31,23 +39,32 @@ static inline void arch_invlpg(uintptr_t addr) {
 
 void plat_init_mmu(void) {
     pml4[0] = (uintptr_t)pdpt | PTE_P | PTE_W;
-    pdpt[0] = (uintptr_t)pd   | PTE_P | PTE_W;
+
+    /* 先頭 4GB 分の PD を PDPT に接続 */
+    for (size_t gb = 0; gb < MAP_GB_COUNT; gb++) {
+        pdpt[gb] = (uintptr_t)pd[gb] | PTE_P | PTE_W;
+    }
 
     /* 先頭 4MB は最初から 4KB 粒度でマップ (最初は RW + NX で安全側に倒す) */
-    pd[0] = (uintptr_t)pt_low[0] | PTE_P | PTE_W;
-    pd[1] = (uintptr_t)pt_low[1] | PTE_P | PTE_W;
+    pd[0][0] = (uintptr_t)pt_low[0] | PTE_P | PTE_W;
+    pd[0][1] = (uintptr_t)pt_low[1] | PTE_P | PTE_W;
 
     for (size_t i = 0; i < 1024; i++) {
         pt_low[i / 512][i % 512] = (i * 0x1000ULL) | PTE_P | PTE_W | PTE_NX;
     }
 
-    /* 4MB 以降は2MB単位。カーネルローダー(8MB)とペイロード(16MB)は実行可能にする。 */
-    for (size_t i = 2; i < 512; i++) {
-        uint64_t flags = PTE_P | PTE_W | PTE_PS;
-        if (i != 4 && i != 8) {
-            flags |= PTE_NX;
+    /* 4MB ～ 4GB は 2MB 単位。カーネルローダー(8MB)とペイロード(16MB)は実行可能にする。 */
+    for (size_t gb = 0; gb < MAP_GB_COUNT; gb++) {
+        size_t start_i = (gb == 0) ? 2 : 0;
+        for (size_t i = start_i; i < 512; i++) {
+            uintptr_t phys = (gb * 0x40000000ULL) + (i * 0x200000ULL);
+            uint64_t flags = PTE_P | PTE_W | PTE_PS;
+
+            if (gb != 0 || (i != 4 && i != 8)) {
+                flags |= PTE_NX;
+            }
+            pd[gb][i] = phys | flags;
         }
-        pd[i] = (i * 0x200000ULL) | flags;
     }
 
     __asm__ volatile("mov %0, %%cr3" : : "r"(pml4) : "memory");
@@ -55,20 +72,21 @@ void plat_init_mmu(void) {
 
 /* 指定された 4KB ページに対応する PTE ポインタを取得（必要なら 2MB ページを分割） */
 static uint64_t *get_or_split_pte(uintptr_t vaddr) {
-    size_t pd_idx = (vaddr >> 21) & 0x1FF;
-    size_t pt_idx = (vaddr >> 12) & 0x1FF;
+    size_t pdpt_idx = (vaddr >> 30) & 0x1FF;
+    size_t pd_idx   = (vaddr >> 21) & 0x1FF;
+    size_t pt_idx   = (vaddr >> 12) & 0x1FF;
 
-    /* 1GB 以上のアドレスは未サポート */
-    if ((vaddr >> 30) != 0) {
+    /* 4GB 以上のアドレスは未サポート */
+    if ((vaddr >> 32) != 0 || pdpt_idx >= MAP_GB_COUNT) {
         return NULL;
     }
 
     /* 先頭 4MB の場合 */
-    if (pd_idx < 2) {
+    if (pdpt_idx == 0 && pd_idx < 2) {
         return &pt_low[pd_idx][pt_idx];
     }
 
-    uint64_t pde = pd[pd_idx];
+    uint64_t pde = pd[pdpt_idx][pd_idx];
 
     /* すでに 4KB ページテーブルに分割済みの場合 */
     if ((pde & PTE_P) && !(pde & PTE_PS)) {
@@ -82,7 +100,7 @@ static uint64_t *get_or_split_pte(uintptr_t vaddr) {
     }
 
     uint64_t *new_pt = pt_pool[pt_pool_used++];
-    uintptr_t base_2mb = pd_idx * 0x200000ULL;
+    uintptr_t base_2mb = (pdpt_idx * 0x40000000ULL) + (pd_idx * 0x200000ULL);
     uint64_t inherited_flags = pde & (PTE_P | PTE_W | PTE_NX);
 
     for (size_t i = 0; i < 512; i++) {
@@ -90,7 +108,7 @@ static uint64_t *get_or_split_pte(uintptr_t vaddr) {
     }
 
     /* PDE を 2MB ページから 4KB PT 参照へ切り替え */
-    pd[pd_idx] = (uintptr_t)new_pt | PTE_P | PTE_W;
+    pd[pdpt_idx][pd_idx] = (uintptr_t)new_pt | PTE_P | PTE_W;
 
     /* 該当 2MB 領域の古い TLB エントリを破棄 */
     for (size_t i = 0; i < 512; i++) {
@@ -158,7 +176,15 @@ void plat_memset(void *dst, int val, size_t n) {
 }
 
 uintptr_t plat_assign_mmio(uint64_t device_uid, size_t *out_mmio_size) {
-    (void)device_uid;
-    *out_mmio_size = 0;
+    if (device_uid == FBDEV_DEVICE_UID) {
+        if (out_mmio_size) {
+            *out_mmio_size = (size_t)FBDEV_DEFAULT_SIZE;
+        }
+        return (uintptr_t)FBDEV_DEFAULT_ADDR;
+    }
+
+    if (out_mmio_size) {
+        *out_mmio_size = 0;
+    }
     return 0;
 }
