@@ -115,6 +115,7 @@ void kernel_main(uintptr_t nov_mem_end, const nov_table_t *nov) {
             static const char msg[] = "NOV payload: found fbdev, calling CLEAR...\n";
             (void)write(&serial, msg, sizeof(msg) - 1);
             write_timer_log(write, &serial, "fb_addr=", fb_addr);
+            write_timer_log(write, &serial, "fb_entry=", (uintptr_t)fb_entry);
         }
 
         const uint32_t width  = 1024;
