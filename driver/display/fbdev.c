@@ -40,7 +40,7 @@ static uint64_t fb_fill_rect(const nov_fb_ctx_t *ctx, volatile uint8_t *base,
 }
 
 __attribute__((section(".text.rx_entry"), used))
-nov_fb_result_t nov_fbdev_entry(void *raw_ctx, nov_fb_cmd_t cmd, const nov_fb_params_t *params) {
+nov_fb_result_t nov_fbdev(void *raw_ctx, nov_fb_cmd_t cmd, const nov_fb_params_t *params) {
     nov_fb_result_t res;
     res.status = NOV_OK;
     res._pad = 0;
