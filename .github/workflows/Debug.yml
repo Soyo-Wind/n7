@@ -68,16 +68,10 @@ jobs:
           echo "$rc" > .ci-logs/dbg-normal.exitcode
           exit "$rc"
 
-      - name: Organize artifacts
-        id: organize_artifacts
-        run: |
-          set -o pipefail
-          ./build.sh art 2>&1 | tee .ci-logs/organize-artifacts.log
-
       - name: Upload
         uses: actions/upload-artifact@v7
         with:
           name: logs
-          path: ci-logs/
+          path: .ci-logs/
           retention-days: 3
           
