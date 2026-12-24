@@ -66,8 +66,8 @@ void kernel_main(uintptr_t nov_mem_end, const nov_table_t *nov) {
 
     // --- 追加: display (fbdev) ドライバの取得 ---
     nov_fb_fn fb_entry = NULL;
-    if (nov->display && nov->display[0].raw && nov->display[0].raw->rx) {
-        fb_entry = (nov_fb_fn)nov->display[0].raw->rx;
+    if (nov->display && nov->display[1].raw && nov->display[1].raw->rx) {
+        fb_entry = (nov_fb_fn)nov->display[1].raw->rx;
     }
 
     uint64_t start_ticks = 0;
