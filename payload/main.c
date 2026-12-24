@@ -112,7 +112,7 @@ void kernel_main(uintptr_t nov_mem_end, const nov_table_t *nov) {
 
     if (fb_entry) {
         if (write) {
-            static const char msg[] = "NOV payload: found fbdev, calling CLEAR...\n";
+            static const char msg[] = "NOV payload: found fbdev, calling INIT...\n";
             (void)write(&serial, msg, sizeof(msg) - 1);
             write_timer_log(write, &serial, "fb_addr=", fb_addr);
             write_timer_log(write, &serial, "fb_entry=", (uintptr_t)fb_entry);
@@ -136,16 +136,16 @@ void kernel_main(uintptr_t nov_mem_end, const nov_table_t *nov) {
             ._pad        = {0}
         };
 
-        // まずは描画（VRAM書き込み）をしない INIT だけ呼んでみる
+        if (write) {
+            static const char msg2[] = "NOV payload: right before call\n";
+            (void)write(&serial, msg2, sizeof(msg2) - 1);
+        }
+
         nov_fb_result_t init_res = fb_entry(&fb_ctx, NOV_FB_CMD_INIT, NULL);
+
         if (write) {
             write_timer_log(write, &serial, "fbdev INIT status=", (uint64_t)init_res.status);
         }
-
-        nov_fb_params_t clear_params = {
-            .color = 0x001E293B
-        };
-        nov_fb_result_t fb_res = fb_entry(&fb_ctx, NOV_FB_CMD_CLEAR, &clear_params);
     } else if (write) {
         static const char no_fb[] = "NOV payload: no fbdev driver found\n";
         (void)write(&serial, no_fb, sizeof(no_fb) - 1);
