@@ -7,6 +7,12 @@ permissions:
 
 on:
   workflow_dispatch: 
+    inputs:
+      target_branch:
+        description: 'Branch to checkout and deploy'
+        required: true
+        default: 'main'
+        type: string
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -30,29 +36,11 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Initialize log dir
-        run: mkdir -p .ci-logs
-
-      - name: Check tool
-        id: check_tool
-        run: |
-          set -o pipefail
-          {
-            ${{ env.CC }} --version
-            ${{ env.LD }} --version
-            ${{ env.OBJCOPY }} --version
-            ${{ env.OBJDUMP }} --version
-            ${{ env.PYTHON }} --version
-          } 2>&1 | tee .ci-logs/check-tool.log
-
       - name: Build
         id: build
         run: |
-          set -o pipefail
-          {
-            chmod +x build.sh
-            ./build.sh build
-          } 2>&1 | tee .ci-logs/build.log
+          chmod +x build.sh
+          ./build.sh build
 
       - name: debug normal
         id: dbg_normal
@@ -63,20 +51,12 @@ jobs:
         run: |
           set +e
           set -o pipefail
-          ./build.sh run 2>&1 | tee .ci-logs/dbg-normal.log
-          rc=${PIPESTATUS[0]}
-          echo "$rc" > .ci-logs/dbg-normal.exitcode
-          exit "$rc"
-
-      - name: Organize artifacts
-        id: organize_artifacts
-        run: |
-          set -o pipefail
-          ./build.sh art 2>&1 | tee .ci-logs/organize-artifacts.log
+          ./build.sh run 2>&1 | tee log.log | tail -n 60
 
       - name: Upload
         uses: actions/upload-artifact@v7
         with:
-          name: logs
-          path: .ci-logs/
+          name: log
+          path: log.log
           retention-days: 3
+          
