@@ -6,9 +6,7 @@ permissions:
   pull-requests: write
 
 on:
-  pull_request:
-    branches:
-      - root
+  workflow_dispatch: 
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
