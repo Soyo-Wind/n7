@@ -139,6 +139,9 @@ void kernel_main(uintptr_t nov_mem_end, const nov_table_t *nov) {
         if (write) {
             static const char msg2[] = "NOV payload: right before call\n";
             (void)write(&serial, msg2, sizeof(msg2) - 1);
+
+            volatile uint64_t *code_ptr = (volatile uint64_t *)(uintptr_t)fb_entry;
+            write_timer_log(write, &serial, "code[0]=", code_ptr[0]);
         }
 
         nov_fb_result_t init_res = fb_entry(&fb_ctx, NOV_FB_CMD_INIT, NULL);
