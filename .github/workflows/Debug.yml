@@ -7,6 +7,12 @@ permissions:
 
 on:
   workflow_dispatch: 
+    inputs:
+      target_branch:
+        description: 'Branch to checkout and deploy'
+        required: true
+        default: 'main'
+        type: string
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
