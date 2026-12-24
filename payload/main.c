@@ -4,7 +4,7 @@
 #include "nov_debug.h"
 #include "nov_irq.h"
 #include "nov_power.h"
-#include "nov_fbdev.h" // 追加: fbdev ABI ヘッダ
+#include "nov_display.h"
 #include "cpu.h"
 
 static const char hex_chars[] = "0123456789abcdef";
