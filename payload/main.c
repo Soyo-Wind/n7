@@ -111,6 +111,12 @@ void kernel_main(uintptr_t nov_mem_end, const nov_table_t *nov) {
     }
 
     if (fb_entry) {
+        if (write) {
+            static const char msg[] = "NOV payload: found fbdev, calling CLEAR...\n";
+            (void)write(&serial, msg, sizeof(msg) - 1);
+            write_timer_log(write, &serial, "fb_addr=", fb_addr);
+        }
+
         const uint32_t width  = 1024;
         const uint32_t height = 768;
         const uint32_t pitch  = width * 4;
@@ -129,43 +135,16 @@ void kernel_main(uintptr_t nov_mem_end, const nov_table_t *nov) {
             ._pad        = {0}
         };
 
+        // まずは描画（VRAM書き込み）をしない INIT だけ呼んでみる
+        nov_fb_result_t init_res = fb_entry(&fb_ctx, NOV_FB_CMD_INIT, NULL);
+        if (write) {
+            write_timer_log(write, &serial, "fbdev INIT status=", (uint64_t)init_res.status);
+        }
+
         nov_fb_params_t clear_params = {
             .color = 0x001E293B
         };
         nov_fb_result_t fb_res = fb_entry(&fb_ctx, NOV_FB_CMD_CLEAR, &clear_params);
-
-        if (fb_res.status == NOV_OK) {
-            nov_fb_params_t rect_red = {
-                .x     = 100,
-                .y     = 100,
-                .w     = 200,
-                .h     = 150,
-                .color = 0x00EF4444
-            };
-            (void)fb_entry(&fb_ctx, NOV_FB_CMD_FILL_RECT, &rect_red);
-
-            nov_fb_params_t rect_green = {
-                .x     = 160,
-                .y     = 150,
-                .w     = 200,
-                .h     = 150,
-                .color = 0x0022C55E
-            };
-            (void)fb_entry(&fb_ctx, NOV_FB_CMD_FILL_RECT, &rect_green);
-
-            nov_fb_params_t dot = {
-                .x     = width / 2,
-                .y     = height / 2,
-                .color = 0x00FFFFFF
-            };
-            (void)fb_entry(&fb_ctx, NOV_FB_CMD_PUT_PIXEL, &dot);
-
-            if (write) {
-                write_timer_log(write, &serial, "fbdev clear_pixels=", fb_res.pixels_written);
-            }
-        } else if (write) {
-            write_timer_log(write, &serial, "fbdev init_err=", (uint64_t)fb_res.status);
-        }
     } else if (write) {
         static const char no_fb[] = "NOV payload: no fbdev driver found\n";
         (void)write(&serial, no_fb, sizeof(no_fb) - 1);
