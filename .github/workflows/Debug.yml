@@ -1,0 +1,84 @@
+name: Run test
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: write
+
+on:
+  pull_request:
+    branches:
+      - root
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CC: clang-22
+  LD: ld.lld
+  OBJCOPY: llvm22-objcopy
+  OBJDUMP: llvm22-objdump
+  PYTHON: python3
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/soyo-wind/n7-ci:latest
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: Initialize log dir
+        run: mkdir -p .ci-logs
+
+      - name: Check tool
+        id: check_tool
+        run: |
+          set -o pipefail
+          {
+            ${{ env.CC }} --version
+            ${{ env.LD }} --version
+            ${{ env.OBJCOPY }} --version
+            ${{ env.OBJDUMP }} --version
+            ${{ env.PYTHON }} --version
+          } 2>&1 | tee .ci-logs/check-tool.log
+
+      - name: Build
+        id: build
+        run: |
+          set -o pipefail
+          {
+            chmod +x build.sh
+            ./build.sh build
+          } 2>&1 | tee .ci-logs/build.log
+
+      - name: debug normal
+        id: dbg_normal
+        continue-on-error: true
+        shell: bash
+        env:
+          QEMUARGS: "-d int,cpu_reset"
+        run: |
+          set +e
+          set -o pipefail
+          ./build.sh run 2>&1 | tee .ci-logs/dbg-normal.log
+          rc=${PIPESTATUS[0]}
+          echo "$rc" > .ci-logs/dbg-normal.exitcode
+          exit "$rc"
+
+      - name: Organize artifacts
+        id: organize_artifacts
+        run: |
+          set -o pipefail
+          ./build.sh art 2>&1 | tee .ci-logs/organize-artifacts.log
+
+      - name: Upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: artifact
+          path: build/
+          retention-days: 3
