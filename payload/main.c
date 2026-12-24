@@ -4,7 +4,7 @@
 #include "nov_debug.h"
 #include "nov_irq.h"
 #include "nov_power.h"
-#include "nov_display.h"
+#include "nov_fbdev.h"
 #include "cpu.h"
 
 static const char hex_chars[] = "0123456789abcdef";
@@ -43,6 +43,36 @@ static void write_timer_log(nov_serial_write_fn write, serial_ctx_t *serial,
     (void)write(serial, line, pos);
 }
 
+static int str_eq(const char *a, const char *b) {
+    if (!a || !b) return 0;
+    while (*a && *b) {
+        if (*a != *b) return 0;
+        a++;
+        b++;
+    }
+    return (*a == '\0' && *b == '\0');
+}
+
+static nov_fb_fn find_fbdev_driver(const nov_table_t *nov, uint64_t *out_mmio) {
+    if (!nov || !nov->display) {
+        return NULL;
+    }
+
+    for (size_t i = 0; i < 16; i++) {
+        if (!nov->display[i].raw) {
+            break;
+        }
+        if (str_eq(nov->display[i].raw->name, "fbdev-lfb-drv") ||
+            (nov->display[i].raw->mmio != 0 && nov->display[i].raw->rx != 0)) {
+            if (out_mmio) {
+                *out_mmio = (uint64_t)nov->display[i].raw->mmio;
+            }
+            return (nov_fb_fn)nov->display[i].raw->rx;
+        }
+    }
+    return NULL;
+}
+
 void kernel_main(uintptr_t nov_mem_end, const nov_table_t *nov) {
     (void)nov_mem_end;
 
@@ -64,11 +94,8 @@ void kernel_main(uintptr_t nov_mem_end, const nov_table_t *nov) {
         timer = (nov_timer_fn)nov->irq[0].raw->rx;
     }
 
-    // --- 追加: display (fbdev) ドライバの取得 ---
-    nov_fb_fn fb_entry = NULL;
-    if (nov->display && nov->display[1].raw && nov->display[1].raw->rx) {
-        fb_entry = (nov_fb_fn)nov->display[1].raw->rx;
-    }
+    uint64_t fb_addr = 0;
+    nov_fb_fn fb_entry = find_fbdev_driver(nov, &fb_addr);
 
     uint64_t start_ticks = 0;
     if (timer) {
@@ -82,14 +109,14 @@ void kernel_main(uintptr_t nov_mem_end, const nov_table_t *nov) {
         }
     }
 
-    // --- 追加: fbdev の初期化と描画テスト ---
     if (fb_entry) {
-        // TODO: 環境に合わせて実際のフレームバッファ物理アドレス・解像度に変更してください
-        // 例: QEMU の標準的な LFB アドレスや UEFI GOP から渡された値
-        const uint64_t fb_addr = 0xFD000000ULL;
-        const uint32_t width   = 1024;
-        const uint32_t height  = 768;
-        const uint32_t pitch   = width * 4;
+        const uint32_t width  = 1024;
+        const uint32_t height = 768;
+        const uint32_t pitch  = width * 4;
+
+        if (fb_addr == 0) {
+            fb_addr = 0xFD000000ULL;
+        }
 
         nov_fb_ctx_t fb_ctx = {
             .fb_addr     = fb_addr,
@@ -101,14 +128,12 @@ void kernel_main(uintptr_t nov_mem_end, const nov_table_t *nov) {
             ._pad        = {0}
         };
 
-        // 1. 画面全体をダークブルーでクリア (初回呼び出しで遅延初期化を実行)
         nov_fb_params_t clear_params = {
             .color = 0x001E293B
         };
         nov_fb_result_t fb_res = fb_entry(&fb_ctx, NOV_FB_CMD_CLEAR, &clear_params);
 
         if (fb_res.status == NOV_OK) {
-            // 2. 赤い矩形を描画
             nov_fb_params_t rect_red = {
                 .x     = 100,
                 .y     = 100,
@@ -118,7 +143,6 @@ void kernel_main(uintptr_t nov_mem_end, const nov_table_t *nov) {
             };
             (void)fb_entry(&fb_ctx, NOV_FB_CMD_FILL_RECT, &rect_red);
 
-            // 3. 緑の矩形を描画
             nov_fb_params_t rect_green = {
                 .x     = 160,
                 .y     = 150,
@@ -128,7 +152,6 @@ void kernel_main(uintptr_t nov_mem_end, const nov_table_t *nov) {
             };
             (void)fb_entry(&fb_ctx, NOV_FB_CMD_FILL_RECT, &rect_green);
 
-            // 4. 画面中央に白い点を描画
             nov_fb_params_t dot = {
                 .x     = width / 2,
                 .y     = height / 2,
@@ -143,7 +166,7 @@ void kernel_main(uintptr_t nov_mem_end, const nov_table_t *nov) {
             write_timer_log(write, &serial, "fbdev init_err=", (uint64_t)fb_res.status);
         }
     } else if (write) {
-        static const char no_fb[] = "NOV payload: no display driver found\n";
+        static const char no_fb[] = "NOV payload: no fbdev driver found\n";
         (void)write(&serial, no_fb, sizeof(no_fb) - 1);
     }
 
