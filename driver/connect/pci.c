@@ -33,6 +33,67 @@ static inline uint32_t pci_inl(uint16_t port) {
     return value;
 }
 
+static inline void pci_outw(
+    uint16_t port,
+    uint16_t value
+) {
+    __asm__ volatile(
+        "outw %0, %1"
+        :
+        : "a"(value), "Nd"(port)
+        : "memory"
+    );
+}
+
+static inline uint16_t pci_inw(uint16_t port) {
+    uint16_t value;
+
+    __asm__ volatile(
+        "inw %1, %0"
+        : "=a"(value)
+        : "Nd"(port)
+        : "memory"
+    );
+
+    return value;
+}
+
+static uint16_t pci_read16(
+    uint8_t bus,
+    uint8_t device,
+    uint8_t function,
+    uint8_t offset
+) {
+    uint32_t address = pci_config_address(
+        bus, device, function, offset
+    );
+
+    pci_outl(PCI_CONFIG_ADDRESS, address);
+
+    return pci_inw(
+        PCI_CONFIG_DATA + (offset & 2U)
+    );
+}
+
+static void pci_write16(
+    uint8_t bus,
+    uint8_t device,
+    uint8_t function,
+    uint8_t offset,
+    uint16_t value
+) {
+    uint32_t address = pci_config_address(
+        bus, device, function, offset
+    );
+
+    pci_outl(PCI_CONFIG_ADDRESS, address);
+
+    pci_outw(
+        PCI_CONFIG_DATA + (offset & 2U),
+        value
+    );
+}
+
 static inline uint32_t pci_config_address(
     uint8_t bus,
     uint8_t device,
@@ -282,26 +343,42 @@ static int pci_probe_bar(
     }
 
     /*
-     * BARサイズ測定中にデバイスが
-     * I/OやMemoryアクセスへ応答しないようにする。
+     * PCI Command Registerは16bit。
+     *
+     * bit 0: I/O Space Enable
+     * bit 1: Memory Space Enable
+     * bit 2: Bus Master Enable
+     *
+     * Status Registerには触れない。
      */
-    uint32_t original_command =
-        pci_read32(bus, device, function, 0x04);
-
-    pci_write32(
-        bus, device, function, 0x04,
-        original_command & ~3U
+    uint16_t original_command = pci_read16(
+        bus, device, function, 0x04
     );
 
+    /*
+     * BARサイズ測定中はI/OとMemory Decodeを無効化。
+     *
+     * Bus Masterも無効化する。
+     */
+    uint16_t disabled_command =
+        (uint16_t)(original_command & ~0x0007U);
+
+    pci_write16(
+        bus, device, function,
+        0x04,
+        disabled_command
+    );
+
+    /*
+     * BARへ全ビット1を書き込む。
+     */
     pci_write32(
-        bus, device, function, offset,
+        bus, device, function,
+        offset,
         0xFFFFFFFFU
     );
 
-    uint32_t mask_low = pci_read32(
-        bus, device, function, offset
-    );
-
+    uint32_t mask_low = 0;
     uint32_t mask_high = 0;
 
     if (res->bar_type == NOV_PCI_BAR_MEM64) {
@@ -317,8 +394,14 @@ static int pci_probe_bar(
         );
     }
 
+    mask_low = pci_read32(
+        bus, device, function, offset
+    );
+
     /*
-     * 元のBARを復元
+     * BARを元に戻す。
+     *
+     * 64bit BARは上位32bitも復元する。
      */
     if (res->bar_type == NOV_PCI_BAR_MEM64) {
         pci_write32(
@@ -329,22 +412,28 @@ static int pci_probe_bar(
     }
 
     pci_write32(
-        bus, device, function, offset,
+        bus, device, function,
+        offset,
         original_low
     );
 
     /*
-     * PCI Command Registerを復元
+     * PCI Command Registerを復元。
+     * 16bit書き込みなのでStatus Registerは変更しない。
      */
-    pci_write32(
-        bus, device, function, 0x04,
+    pci_write16(
+        bus, device, function,
+        0x04,
         original_command
     );
 
+    /*
+     * BARサイズを計算。
+     */
     if (res->bar_type == NOV_PCI_BAR_IO) {
         uint32_t mask = mask_low & ~3U;
 
-        if (mask)
+        if (mask != 0)
             res->bar_size =
                 (uint32_t)(~mask + 1U);
 
@@ -354,7 +443,7 @@ static int pci_probe_bar(
     if (res->bar_type == NOV_PCI_BAR_MEM32) {
         uint32_t mask = mask_low & ~15U;
 
-        if (mask)
+        if (mask != 0)
             res->bar_size =
                 (uint32_t)(~mask + 1U);
 
@@ -366,7 +455,7 @@ static int pci_probe_bar(
             ((uint64_t)mask_high << 32) |
             (uint64_t)(mask_low & ~15U);
 
-        if (mask)
+        if (mask != 0)
             res->bar_size = ~mask + 1ULL;
 
         return 1;
