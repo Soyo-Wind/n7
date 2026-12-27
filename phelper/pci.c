@@ -51,7 +51,7 @@ void inspect_pci_bars(
     for (uint32_t i = 0; i < 6; i++) {
         nov_pci_result_t res = pci(
             &ctx,
-            NOV_PCI_CMD_GET_BAR,
+            NOV_PCI_CMD_PROBE_BAR,
             address,
             i
         );
@@ -59,11 +59,19 @@ void inspect_pci_bars(
         if (res.status != NOV_OK)
             continue;
 
+        if (res.bar_presence == NOV_PCI_BAR_ABSENT)
+            continue;
+
+        if (res.bar_presence != NOV_PCI_BAR_PRESENT)
+            continue;
+
         /*
-         * res.bar_type
+         * 実装済みBAR
+         *
          * res.bar_base
+         * res.bar_size
+         * res.bar_type
          * res.bar_prefetchable
-         * res.bar_slots
          */
 
         if (res.bar_slots == 2)
