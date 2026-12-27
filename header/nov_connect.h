@@ -9,11 +9,15 @@
 #define NOV_PCI_CMD_GET_BAR       3
 #define NOV_PCI_CMD_PROBE_BAR     4
 
-#define NOV_PCI_BAR_UNUSED        0
-#define NOV_PCI_BAR_IO            1
-#define NOV_PCI_BAR_MEM32         2
-#define NOV_PCI_BAR_MEM64         3
-#define NOV_PCI_BAR_UNSUPPORTED   4
+#define NOV_PCI_BAR_UNUSED       0
+#define NOV_PCI_BAR_IO           1
+#define NOV_PCI_BAR_MEM32        2
+#define NOV_PCI_BAR_MEM64        3
+#define NOV_PCI_BAR_UNSUPPORTED  4
+
+#define NOV_PCI_BAR_UNKNOWN      0
+#define NOV_PCI_BAR_PRESENT      1
+#define NOV_PCI_BAR_ABSENT       2
 
 typedef struct {
     uint8_t initialized;
@@ -50,6 +54,7 @@ typedef struct {
     uint8_t bar_type;
     uint8_t bar_prefetchable;
     uint8_t bar_slots;
+    uint8_t bar_presence;
 } nov_pci_result_t;
 
 typedef nov_pci_result_t (*nov_pci_fn)(
