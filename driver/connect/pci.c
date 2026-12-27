@@ -707,15 +707,11 @@ nov_pci_result_t nov_pci_entry(
     return res;
 }
 
-/* ============================================================
- * Nov Driver Header
- * ============================================================ */
-
 __attribute__((section(".nov_header"), used))
 const nov_drv_header_t __nov_drv_hdr = {
     .magic = NOV_DRV_MAGIC,
     .abi_version = NOV_ABI_VERSION,
-    .category = NOV_CAT_USER,
+    .category = NOV_CAT_CONNECT,
     .tier = NOV_TIER_NTESTED,
     .code_size = 0,
     .rx_offset = 0,
