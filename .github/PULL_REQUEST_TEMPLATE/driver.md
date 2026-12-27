@@ -1,21 +1,24 @@
 Summary
 
 
-Target Environment
+Driver & Hardware Info
 
-- Architecture: 
-- Target Hardware / Device ID: 
-- Used Languages: 
+- Driver Name / Directory: (e.g., driver/...)
+- Target Architecture: (e.g., amd64)
+- Target Hardware / Device:
+- JII Filter Condition:
 
-Changes
+Interface & Bundle Contract (RX / R)
 
+- RX (Pure Functions):
+- R (Read-Only Data / Constants):
 
+Architecture Compliance Checklist
 
-Verification & Testing
+- [ ] Stateless (No W): Contains no mutable global/static state (W); strictly uses local variables (RX) and read-only constants (R)
+- [ ] No Interrupt Handling: Does not manage or register interrupts internally (delegated to payload)
+- [ ] No Hotplug Logic: Assumes static hardware configuration resolved at JII
+- [ ] Registration: Added to drvlist and exposed via pointer table
+- [ ] Build & CI: ./build.sh succeeds and Run.yml test workflow passes
 
-- Test Hardware:
-
-Checklist
-
-- [ ] Builds cleanly without new compiler warnings
-- [ ] Driver load/unload cycle tested without memory leaks or kernel panic
+Verification / Notes
