@@ -252,7 +252,29 @@ static int pci_get_bar(
     if (index >= bar_count)
         return 0;
 
-    uint8_t offset = (uint8_t)(0x10 + index * 4);
+    /*
+     * 64bit BARの上位スロットを検出
+     */
+    for (uint8_t i = 0; i < index; i++) {
+        uint8_t prev_offset =
+            (uint8_t)(0x10 + i * 4);
+
+        uint32_t prev = pci_read32(
+            bus, device, function, prev_offset
+        );
+
+        if (!(prev & 1U) &&
+            ((prev >> 1) & 3U) == 2U) {
+
+            if (i + 1 == index)
+                return 0;
+
+            i++;
+        }
+    }
+
+    uint8_t offset =
+        (uint8_t)(0x10 + index * 4);
 
     uint32_t low = pci_read32(
         bus, device, function, offset
@@ -264,9 +286,12 @@ static int pci_get_bar(
     res->bar_prefetchable = 0;
     res->bar_slots = 1;
     res->bar_type = NOV_PCI_BAR_UNUSED;
+    res->bar_presence = NOV_PCI_BAR_UNKNOWN;
 
-    if (low == 0)
-        return 1;
+    /*
+     * low == 0 でも未実装と断定しない。
+     * 0は未割り当てMEM32 BARの可能性がある。
+     */
 
     if (low & 1U) {
         res->bar_type = NOV_PCI_BAR_IO;
@@ -274,14 +299,16 @@ static int pci_get_bar(
         return 1;
     }
 
-    uint8_t mem_type = (uint8_t)((low >> 1) & 3U);
+    uint8_t mem_type =
+        (uint8_t)((low >> 1) & 3U);
 
     res->bar_prefetchable =
         (uint8_t)((low >> 3) & 1U);
 
     if (mem_type == 0) {
         res->bar_type = NOV_PCI_BAR_MEM32;
-        res->bar_base = (uint64_t)(low & ~15U);
+        res->bar_base =
+            (uint64_t)(low & ~15U);
         return 1;
     }
 
@@ -428,40 +455,61 @@ static int pci_probe_bar(
     );
 
     /*
-     * BARサイズを計算。
+     * BARサイズマスクから実装状態を判定する
      */
+
+    res->bar_size = 0;
+    res->bar_presence = NOV_PCI_BAR_UNKNOWN;
+
     if (res->bar_type == NOV_PCI_BAR_IO) {
         uint32_t mask = mask_low & ~3U;
 
-        if (mask != 0)
-            res->bar_size =
-                (uint32_t)(~mask + 1U);
+        if (mask == 0) {
+            res->bar_type = NOV_PCI_BAR_UNUSED;
+            res->bar_presence = NOV_PCI_BAR_ABSENT;
+            return 1;
+        }
 
+        res->bar_size = (uint64_t)(~mask + 1U);
+
+        res->bar_presence = NOV_PCI_BAR_PRESENT;
+        return 1;
+}
+
+if (res->bar_type == NOV_PCI_BAR_MEM32) {
+    uint32_t mask = mask_low & ~15U;
+
+    if (mask == 0) {
+        res->bar_type = NOV_PCI_BAR_UNUSED;
+        res->bar_presence = NOV_PCI_BAR_ABSENT;
         return 1;
     }
 
-    if (res->bar_type == NOV_PCI_BAR_MEM32) {
-        uint32_t mask = mask_low & ~15U;
+    res->bar_size =
+        (uint64_t)(~mask + 1U);
 
-        if (mask != 0)
-            res->bar_size =
-                (uint32_t)(~mask + 1U);
+    res->bar_presence = NOV_PCI_BAR_PRESENT;
+    return 1;
+}
 
+if (res->bar_type == NOV_PCI_BAR_MEM64) {
+    uint64_t mask =
+        ((uint64_t)mask_high << 32) |
+        (uint64_t)(mask_low & ~15U);
+
+    if (mask == 0) {
+        res->bar_type = NOV_PCI_BAR_UNUSED;
+        res->bar_presence = NOV_PCI_BAR_ABSENT;
         return 1;
     }
 
-    if (res->bar_type == NOV_PCI_BAR_MEM64) {
-        uint64_t mask =
-            ((uint64_t)mask_high << 32) |
-            (uint64_t)(mask_low & ~15U);
+    res->bar_size = ~mask + 1ULL;
 
-        if (mask != 0)
-            res->bar_size = ~mask + 1ULL;
+    res->bar_presence = NOV_PCI_BAR_PRESENT;
+    return 1;
+}
 
-        return 1;
-    }
-
-    return 0;
+return 0;
 }
 
 __attribute__((section(".text.rx_entry"), used))
@@ -494,6 +542,7 @@ nov_pci_result_t nov_pci_entry(
     res.bar_type = NOV_PCI_BAR_UNUSED;
     res.bar_prefetchable = 0;
     res.bar_slots = 0;
+    res.bar_presence = NOV_PCI_BAR_UNKNOWN;
 
     if (!raw_ctx) {
         res.status = NOV_ERR_INVALID_ARG;
