@@ -162,6 +162,219 @@ static int pci_find_next(
     return 0;
 }
 
+static int pci_get_bar(
+    uint8_t bus,
+    uint8_t device,
+    uint8_t function,
+    uint8_t index,
+    nov_pci_result_t *res
+) {
+    if (index >= 6)
+        return 0;
+
+    uint32_t header = pci_read32(
+        bus, device, function, 0x0C
+    );
+
+    uint8_t header_type =
+        (uint8_t)((header >> 16) & 0x7F);
+
+    uint8_t bar_count = 0;
+
+    if (header_type == 0)
+        bar_count = 6;
+    else if (header_type == 1)
+        bar_count = 2;
+    else
+        return 0;
+
+    if (index >= bar_count)
+        return 0;
+
+    uint8_t offset = (uint8_t)(0x10 + index * 4);
+
+    uint32_t low = pci_read32(
+        bus, device, function, offset
+    );
+
+    res->bar_index = index;
+    res->bar_base = 0;
+    res->bar_size = 0;
+    res->bar_prefetchable = 0;
+    res->bar_slots = 1;
+    res->bar_type = NOV_PCI_BAR_UNUSED;
+
+    if (low == 0)
+        return 1;
+
+    if (low & 1U) {
+        res->bar_type = NOV_PCI_BAR_IO;
+        res->bar_base = (uint64_t)(low & ~3U);
+        return 1;
+    }
+
+    uint8_t mem_type = (uint8_t)((low >> 1) & 3U);
+
+    res->bar_prefetchable =
+        (uint8_t)((low >> 3) & 1U);
+
+    if (mem_type == 0) {
+        res->bar_type = NOV_PCI_BAR_MEM32;
+        res->bar_base = (uint64_t)(low & ~15U);
+        return 1;
+    }
+
+    if (mem_type == 2) {
+        if (index + 1 >= bar_count)
+            return 0;
+
+        uint32_t high = pci_read32(
+            bus, device, function,
+            (uint8_t)(offset + 4)
+        );
+
+        res->bar_type = NOV_PCI_BAR_MEM64;
+        res->bar_slots = 2;
+
+        res->bar_base =
+            ((uint64_t)high << 32) |
+            (uint64_t)(low & ~15U);
+
+        return 1;
+    }
+
+    res->bar_type = NOV_PCI_BAR_UNSUPPORTED;
+    return 1;
+}
+
+static int pci_probe_bar(
+    uint8_t bus,
+    uint8_t device,
+    uint8_t function,
+    uint8_t index,
+    nov_pci_result_t *res
+) {
+    if (!pci_get_bar(
+        bus, device, function, index, res
+    ))
+        return 0;
+
+    if (res->bar_type == NOV_PCI_BAR_UNUSED)
+        return 1;
+
+    if (res->bar_type == NOV_PCI_BAR_UNSUPPORTED)
+        return 0;
+
+    uint8_t offset =
+        (uint8_t)(0x10 + index * 4);
+
+    uint32_t original_low = pci_read32(
+        bus, device, function, offset
+    );
+
+    uint32_t original_high = 0;
+
+    if (res->bar_type == NOV_PCI_BAR_MEM64) {
+        original_high = pci_read32(
+            bus, device, function,
+            (uint8_t)(offset + 4)
+        );
+    }
+
+    /*
+     * BARサイズ測定中にデバイスが
+     * I/OやMemoryアクセスへ応答しないようにする。
+     */
+    uint32_t original_command =
+        pci_read32(bus, device, function, 0x04);
+
+    pci_write32(
+        bus, device, function, 0x04,
+        original_command & ~3U
+    );
+
+    pci_write32(
+        bus, device, function, offset,
+        0xFFFFFFFFU
+    );
+
+    uint32_t mask_low = pci_read32(
+        bus, device, function, offset
+    );
+
+    uint32_t mask_high = 0;
+
+    if (res->bar_type == NOV_PCI_BAR_MEM64) {
+        pci_write32(
+            bus, device, function,
+            (uint8_t)(offset + 4),
+            0xFFFFFFFFU
+        );
+
+        mask_high = pci_read32(
+            bus, device, function,
+            (uint8_t)(offset + 4)
+        );
+    }
+
+    /*
+     * 元のBARを復元
+     */
+    if (res->bar_type == NOV_PCI_BAR_MEM64) {
+        pci_write32(
+            bus, device, function,
+            (uint8_t)(offset + 4),
+            original_high
+        );
+    }
+
+    pci_write32(
+        bus, device, function, offset,
+        original_low
+    );
+
+    /*
+     * PCI Command Registerを復元
+     */
+    pci_write32(
+        bus, device, function, 0x04,
+        original_command
+    );
+
+    if (res->bar_type == NOV_PCI_BAR_IO) {
+        uint32_t mask = mask_low & ~3U;
+
+        if (mask)
+            res->bar_size =
+                (uint32_t)(~mask + 1U);
+
+        return 1;
+    }
+
+    if (res->bar_type == NOV_PCI_BAR_MEM32) {
+        uint32_t mask = mask_low & ~15U;
+
+        if (mask)
+            res->bar_size =
+                (uint32_t)(~mask + 1U);
+
+        return 1;
+    }
+
+    if (res->bar_type == NOV_PCI_BAR_MEM64) {
+        uint64_t mask =
+            ((uint64_t)mask_high << 32) |
+            (uint64_t)(mask_low & ~15U);
+
+        if (mask)
+            res->bar_size = ~mask + 1ULL;
+
+        return 1;
+    }
+
+    return 0;
+}
+
 __attribute__((section(".text.rx_entry"), used))
 nov_pci_result_t nov_pci_entry(
     void *raw_ctx,
@@ -185,6 +398,13 @@ nov_pci_result_t nov_pci_entry(
     res.subclass = 0;
     res.prog_if = 0;
     res.header_type = 0;
+
+    res.bar_base = 0;
+    res.bar_size = 0;
+    res.bar_index = 0;
+    res.bar_type = NOV_PCI_BAR_UNUSED;
+    res.bar_prefetchable = 0;
+    res.bar_slots = 0;
 
     if (!raw_ctx) {
         res.status = NOV_ERR_INVALID_ARG;
@@ -246,6 +466,37 @@ nov_pci_result_t nov_pci_entry(
             bus, device, function, offset, value
         );
 
+        return res;
+    }
+
+    if (command == NOV_PCI_CMD_GET_BAR ||
+    command == NOV_PCI_CMD_PROBE_BAR) {
+
+        uint8_t bus = (uint8_t)(address >> 16);
+        uint8_t device = (uint8_t)((address >> 11) & 31U);
+        uint8_t function = (uint8_t)((address >> 8) & 7U);
+
+        uint8_t index = (uint8_t)value;
+
+        if (value >= 6U) {
+            res.status = NOV_ERR_INVALID_ARG;
+            return res;
+        }
+
+        int ok;
+
+        if (command == NOV_PCI_CMD_GET_BAR) {
+            ok = pci_get_bar(
+                bus, device, function, index, &res
+                );
+        } else {
+            ok = pci_probe_bar(
+                bus, device, function, index, &res
+                );
+        }
+
+        if (!ok)
+            res.status = NOV_ERR_INVALID_ARG;
         return res;
     }
 
