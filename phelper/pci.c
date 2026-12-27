@@ -32,3 +32,41 @@ void enumerate_pci(nov_pci_fn pci) {
          */
     }
 }
+
+void inspect_pci_bars(
+    nov_pci_fn pci,
+    uint8_t bus,
+    uint8_t device,
+    uint8_t function
+) {
+    nov_pci_ctx_t ctx;
+
+    ctx.initialized = 0;
+
+    uint32_t address =
+        ((uint32_t)bus << 16) |
+        ((uint32_t)device << 11) |
+        ((uint32_t)function << 8);
+
+    for (uint32_t i = 0; i < 6; i++) {
+        nov_pci_result_t res = pci(
+            &ctx,
+            NOV_PCI_CMD_GET_BAR,
+            address,
+            i
+        );
+
+        if (res.status != NOV_OK)
+            continue;
+
+        /*
+         * res.bar_type
+         * res.bar_base
+         * res.bar_prefetchable
+         * res.bar_slots
+         */
+
+        if (res.bar_slots == 2)
+            i++;
+    }
+}
