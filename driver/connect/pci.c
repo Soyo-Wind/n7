@@ -58,6 +58,13 @@ static inline uint16_t pci_inw(uint16_t port) {
     return value;
 }
 
+static inline uint32_t pci_config_address(
+    uint8_t bus,
+    uint8_t device,
+    uint8_t function,
+    uint8_t offset
+);
+
 static uint16_t pci_read16(
     uint8_t bus,
     uint8_t device,
