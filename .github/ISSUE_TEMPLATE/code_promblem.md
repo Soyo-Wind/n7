@@ -12,6 +12,11 @@ type: Problem
 - [ ] core
 - [ ] driver
 
+**Target Environment**
+- [ ] multicore
+- [ ] other:
+
+
 **File**
 - dir/example.c
 
