@@ -516,7 +516,7 @@ static bool load_single_driver(bump_alloc_t *alloc, size_t index, const void *fi
     out_dev->ctx_size = hdr->ctx_size;
     *out_cat = (nov_category_t)hdr->category;
 
-    serial_puts("Loaded Driver "); serial_puts(hdr->name);
+    serial_puts("Loaded Driver '"); serial_puts(hdr->name);
     serial_puts("' [cat="); serial_put_dec(hdr->category);
     serial_puts(", tier="); serial_put_dec(verified_tier);
     serial_puts(", code="); serial_put_hex(code_base);
