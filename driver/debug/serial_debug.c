@@ -43,10 +43,21 @@ nov_debug_result_t nov_serial_write(void *raw_ctx, const char *buf, size_t len) 
     serial_ctx_t *ctx = (serial_ctx_t *)raw_ctx;
     uint16_t port = ctx->port ? ctx->port : COM1_PORT;
 
-    if (!ctx->initialized) {
-        uart_init(port);
-        ctx->port = port;
-        ctx->initialized = 1;
+    // 0: not init, 1: in progress, 2: inited
+    uint8_t state = __atomic_load_n(&ctx->initialized, __ATOMIC_ACQUIRE);
+    if (state != 2) {
+        uint8_t expected = 0;
+        if (__atomic_compare_exchange_n(&ctx->initialized, &expected, 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+            uart_init(port);
+            ctx->port = port;
+            __atomic_store_n(&ctx->initialized, 2, __ATOMIC_RELEASE);
+        } else {
+            // Wait
+            while (__atomic_load_n(&ctx->initialized, __ATOMIC_ACQUIRE) != 2) {
+                arch_cpu_relax();
+            }
+            port = ctx->port; // re-Read port
+        }
     }
 
     for (size_t i = 0; i < len; i++) {
