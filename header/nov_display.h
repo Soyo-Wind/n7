@@ -12,6 +12,8 @@ typedef struct {
     uintptr_t mmio_base;   // 0 の場合は 0xB8000 を使用
     size_t    row;
     size_t    column;
+    size_t width;
+    size_t height;
     uint8_t   color;       // 未設定(0)時はデフォルト(黒背景・白/灰文字)を使用
     uint8_t   initialized; // 初回呼び出し時に画面クリア＆初期化を行うフラグ
     uint8_t   _pad[6];
