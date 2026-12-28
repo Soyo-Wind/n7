@@ -4,7 +4,7 @@ about: Create a report to help us improve
 title: ''
 labels: Problem
 assignees: Soyo-Wind
-type: Problem
+type: Bug
 
 ---
 
@@ -14,6 +14,7 @@ type: Problem
 
 **Target Environment**
 - [ ] multicore
+- [ ] interrupt
 - [ ] other:
 
 
@@ -25,9 +26,3 @@ A clear and concise description of what the bug is.
 
 **Describe the effect**
 A clear and concise description of what the potential negative effect is.
-
-**Expected behavior**
-A clear and concise description of what you expected to happen.
-
-**Additional context**
-Add any other context about the problem here.
