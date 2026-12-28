@@ -22,6 +22,16 @@ static inline void arch_port_outw(uint16_t port, uint16_t val) {
     __asm__ volatile("outw %0, %1" : : "a"(val), "Nd"(port));
 }
 
+static inline void arch_port_outl(uint16_t port, uint32_t value) {
+    __asm__ volatile("outl %0, %1" : : "a"(value), "Nd"(port) : "memory");
+}
+
+static inline uint32_t arch_port_inl(uint16_t port) {
+    uint32_t val;
+    __asm__ volatile("inl %1, %0" : "=a"(val) : "Nd"(port) : "memory");
+    return val;
+}
+
 // MMIO
 static inline void arch_mmio_write32(uintptr_t addr, uint32_t val) {
     *(volatile uint32_t *)addr = val;
