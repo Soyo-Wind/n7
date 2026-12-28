@@ -18,11 +18,23 @@ static void uart_init(uint16_t port) {
     arch_port_outb(port + 4, 0x03); // MCR: set DTR and RTS (OUT2/IRQ disabled)
 }
 
-static void uart_putc(uint16_t port, uint8_t ch) {
-    while ((arch_port_inb(port + 5) & 0x20) == 0) {
+// return value: 0 = Success, -1 = Timeout or not Detected device
+static int uart_putc(uint16_t port, uint8_t ch) {
+    uint32_t timeout = UART_TX_TIMEOUT;
+    uint8_t lsr;
+
+    while (timeout--) {
+        lsr = arch_port_inb(port + 5);
+        if (lsr == 0xFF) {
+            return -1; // not exist port
+        }
+        if (lsr & 0x20) {
+            arch_port_outb(port, ch);
+            return 0;
+        }
         arch_cpu_relax();
     }
-    arch_port_outb(port, ch);
+    return -1; // timeout
 }
 
 __attribute__((section(".text.rx_entry"), used))
@@ -62,9 +74,15 @@ nov_debug_result_t nov_serial_write(void *raw_ctx, const char *buf, size_t len) 
 
     for (size_t i = 0; i < len; i++) {
         if (buf[i] == '\n') {
-            uart_putc(port, '\r');
+            if (uart_putc(port, '\r') != 0) {
+                res.status = NOV_ERR_TIMEOUT;
+                break;
+            }
         }
-        uart_putc(port, (uint8_t)buf[i]);
+        if (uart_putc(port, (uint8_t)buf[i]) != 0) {
+            res.status = NOV_ERR_TIMEOUT;
+            break;
+        }
         res.bytes_written++;
     }
 
