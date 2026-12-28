@@ -3,54 +3,11 @@
 
 #include "nov_abi.h"
 #include "nov_driver_fmt.h"
+#include "io.h"
 #include "nov_connect.h"
 
 #define PCI_CONFIG_ADDRESS 0xCF8
 #define PCI_CONFIG_DATA    0xCFC
-
-static inline void pci_outl(uint16_t port, uint32_t value) {
-    __asm__ volatile(
-        "outl %0, %1"
-        :
-        : "a"(value), "Nd"(port)
-        : "memory"
-    );
-}
-
-static inline uint32_t pci_inl(uint16_t port) {
-    uint32_t value;
-
-    __asm__ volatile(
-        "inl %1, %0"
-        : "=a"(value)
-        : "Nd"(port)
-        : "memory"
-    );
-
-    return value;
-}
-
-static inline void pci_outw(uint16_t port, uint16_t value) {
-    __asm__ volatile(
-        "outw %0, %1"
-        :
-        : "a"(value), "Nd"(port)
-        : "memory"
-    );
-}
-
-static inline uint16_t pci_inw(uint16_t port) {
-    uint16_t value;
-
-    __asm__ volatile(
-        "inw %1, %0"
-        : "=a"(value)
-        : "Nd"(port)
-        : "memory"
-    );
-
-    return value;
-}
 
 static inline uint32_t pci_config_address(
     uint8_t bus,
@@ -75,9 +32,9 @@ static uint16_t pci_read16(
         bus, device, function, offset
     );
 
-    pci_outl(PCI_CONFIG_ADDRESS, address);
+    arch_port_outl(PCI_CONFIG_ADDRESS, address);
 
-    return pci_inw(
+    return arch_port_inw(
         PCI_CONFIG_DATA + (offset & 2U)
     );
 }
@@ -93,9 +50,9 @@ static void pci_write16(
         bus, device, function, offset
     );
 
-    pci_outl(PCI_CONFIG_ADDRESS, address);
+    arch_port_outl(PCI_CONFIG_ADDRESS, address);
 
-    pci_outw(
+    arch_port_outw(
         PCI_CONFIG_DATA + (offset & 2U),
         value
     );
@@ -111,9 +68,9 @@ static uint32_t pci_read32(
         bus, device, function, offset
     );
 
-    pci_outl(PCI_CONFIG_ADDRESS, address);
+    arch_port_outl(PCI_CONFIG_ADDRESS, address);
 
-    return pci_inl(PCI_CONFIG_DATA);
+    return arch_port_inl(PCI_CONFIG_DATA);
 }
 
 static void pci_write32(
@@ -127,8 +84,8 @@ static void pci_write32(
         bus, device, function, offset
     );
 
-    pci_outl(PCI_CONFIG_ADDRESS, address);
-    pci_outl(PCI_CONFIG_DATA, value);
+    arch_port_outl(PCI_CONFIG_ADDRESS, address);
+    arch_port_outl(PCI_CONFIG_DATA, value);
 }
 
 static void pci_fill_result(
@@ -707,15 +664,11 @@ nov_pci_result_t nov_pci_entry(
     return res;
 }
 
-/* ============================================================
- * Nov Driver Header
- * ============================================================ */
-
 __attribute__((section(".nov_header"), used))
 const nov_drv_header_t __nov_drv_hdr = {
     .magic = NOV_DRV_MAGIC,
     .abi_version = NOV_ABI_VERSION,
-    .category = NOV_CAT_USER,
+    .category = NOV_CAT_CONNECT,
     .tier = NOV_TIER_NTESTED,
     .code_size = 0,
     .rx_offset = 0,
