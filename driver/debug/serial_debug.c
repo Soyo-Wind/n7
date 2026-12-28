@@ -9,12 +9,13 @@
 #define COM1_PORT 0x3F8
 
 static void uart_init(uint16_t port) {
-    arch_port_outb(port + 1, 0x00);
-    arch_port_outb(port + 3, 0x80);
-    arch_port_outb(port + 0, 0x01);
-    arch_port_outb(port + 1, 0x00);
-    arch_port_outb(port + 3, 0x03);
-    arch_port_outb(port + 2, 0xC7);
+    arch_port_outb(port + 1, 0x00); // disable all UART interrupts
+    arch_port_outb(port + 3, 0x80); // enable DLAB
+    arch_port_outb(port + 0, 0x01); // set 115200 bps (low byte)
+    arch_port_outb(port + 1, 0x00); // set 115200 bps (high byte)
+    arch_port_outb(port + 3, 0x03); // 8N1, disable DLAB
+    arch_port_outb(port + 2, 0xC7); // enable FIFO, clear FIFO, 14-byte trigger
+    arch_port_outb(port + 4, 0x03); // MCR: set DTR and RTS (OUT2/IRQ disabled)
 }
 
 static void uart_putc(uint16_t port, uint8_t ch) {
