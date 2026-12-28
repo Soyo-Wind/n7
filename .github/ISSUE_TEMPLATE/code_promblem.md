@@ -16,10 +16,11 @@ type: Bug
 - [ ] multicore
 - [ ] interrupt
 - [ ] UEFI
+- [ ] Some Device
 - [ ] other: 
 
 **File**
-- dir/example.c
+- 
 
 **Describe the problem**
 A clear and concise description of what the bug is.
