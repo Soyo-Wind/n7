@@ -2,6 +2,7 @@
 #include <stddef.h>
 
 #include "nov_abi.h"
+#include "nov_driver_fmt.h"
 #include "io.h"
 #include "nov_connect.h"
 
