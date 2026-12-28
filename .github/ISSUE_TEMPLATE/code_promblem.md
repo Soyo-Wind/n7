@@ -15,8 +15,8 @@ type: Bug
 **Target Environment**
 - [ ] multicore
 - [ ] interrupt
-- [ ] other:
-
+- [ ] UEFI
+- [ ] other: 
 
 **File**
 - dir/example.c
