@@ -7,21 +7,39 @@
 #include "io.h"
 
 #define COM1_PORT 0x3F8
+#define UART_TX_TIMEOUT 1000000u
 
-static void uart_init(uint16_t port) {
-    arch_port_outb(port + 1, 0x00);
-    arch_port_outb(port + 3, 0x80);
-    arch_port_outb(port + 0, 0x01);
-    arch_port_outb(port + 1, 0x00);
-    arch_port_outb(port + 3, 0x03);
-    arch_port_outb(port + 2, 0xC7);
+static uint64_t calc_elapsed_cycles(uint64_t start, uint64_t end) {
+    return (end >= start) ? (end - start) : 0;
 }
 
-static void uart_putc(uint16_t port, uint8_t ch) {
-    while ((arch_port_inb(port + 5) & 0x20) == 0) {
+static void uart_init(uint16_t port) {
+    arch_port_outb(port + 1, 0x00); // disable all UART interrupts
+    arch_port_outb(port + 3, 0x80); // enable DLAB
+    arch_port_outb(port + 0, 0x01); // set 115200 bps (low byte)
+    arch_port_outb(port + 1, 0x00); // set 115200 bps (high byte)
+    arch_port_outb(port + 3, 0x03); // 8N1, disable DLAB
+    arch_port_outb(port + 2, 0xC7); // enable FIFO, clear FIFO, 14-byte trigger
+    arch_port_outb(port + 4, 0x03); // MCR: set DTR and RTS (OUT2/IRQ disabled)
+}
+
+// return value: 0 = Success, -1 = Timeout or not Detected device
+static int uart_putc(uint16_t port, uint8_t ch) {
+    uint32_t timeout = UART_TX_TIMEOUT;
+    uint8_t lsr;
+
+    while (timeout--) {
+        lsr = arch_port_inb(port + 5);
+        if (lsr == 0xFF) {
+            return -1; // not exist port
+        }
+        if (lsr & 0x20) {
+            arch_port_outb(port, ch);
+            return 0;
+        }
         arch_cpu_relax();
     }
-    arch_port_outb(port, ch);
+    return -1; // timeout
 }
 
 __attribute__((section(".text.rx_entry"), used))
@@ -35,28 +53,45 @@ nov_debug_result_t nov_serial_write(void *raw_ctx, const char *buf, size_t len) 
 
     if (!raw_ctx || (!buf && len > 0)) {
         res.status = NOV_ERR_INVALID_ARG;
-        res.elapsed_cycles = arch_read_cycles() - start_cycles;
+        res.elapsed_cycles = calc_elapsed_cycles(start_cycles, arch_read_cycles());
         return res;
     }
 
     serial_ctx_t *ctx = (serial_ctx_t *)raw_ctx;
     uint16_t port = ctx->port ? ctx->port : COM1_PORT;
 
-    if (!ctx->initialized) {
-        uart_init(port);
-        ctx->port = port;
-        ctx->initialized = 1;
+    // 0: not init, 1: in progress, 2: inited
+    uint8_t state = __atomic_load_n(&ctx->initialized, __ATOMIC_ACQUIRE);
+    if (state != 2) {
+        uint8_t expected = 0;
+        if (__atomic_compare_exchange_n(&ctx->initialized, &expected, 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+            uart_init(port);
+            ctx->port = port;
+            __atomic_store_n(&ctx->initialized, 2, __ATOMIC_RELEASE);
+        } else {
+            // Wait
+            while (__atomic_load_n(&ctx->initialized, __ATOMIC_ACQUIRE) != 2) {
+                arch_cpu_relax();
+            }
+            port = ctx->port; // re-Read port
+        }
     }
 
     for (size_t i = 0; i < len; i++) {
         if (buf[i] == '\n') {
-            uart_putc(port, '\r');
+            if (uart_putc(port, '\r') != 0) {
+                res.status = NOV_ERR_TIMEOUT;
+                break;
+            }
         }
-        uart_putc(port, (uint8_t)buf[i]);
+        if (uart_putc(port, (uint8_t)buf[i]) != 0) {
+            res.status = NOV_ERR_TIMEOUT;
+            break;
+        }
         res.bytes_written++;
     }
 
-    res.elapsed_cycles = arch_read_cycles() - start_cycles;
+    res.elapsed_cycles = calc_elapsed_cycles(start_cycles, arch_read_cycles());
     return res;
 }
 
