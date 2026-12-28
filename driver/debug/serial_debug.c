@@ -7,6 +7,7 @@
 #include "io.h"
 
 #define COM1_PORT 0x3F8
+#define UART_TX_TIMEOUT 1000000u
 
 static uint64_t calc_elapsed_cycles(uint64_t start, uint64_t end) {
     return (end >= start) ? (end - start) : 0;
