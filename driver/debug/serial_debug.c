@@ -8,6 +8,10 @@
 
 #define COM1_PORT 0x3F8
 
+static uint64_t calc_elapsed_cycles(uint64_t start, uint64_t end) {
+    return (end >= start) ? (end - start) : 0;
+}
+
 static void uart_init(uint16_t port) {
     arch_port_outb(port + 1, 0x00); // disable all UART interrupts
     arch_port_outb(port + 3, 0x80); // enable DLAB
@@ -48,7 +52,7 @@ nov_debug_result_t nov_serial_write(void *raw_ctx, const char *buf, size_t len) 
 
     if (!raw_ctx || (!buf && len > 0)) {
         res.status = NOV_ERR_INVALID_ARG;
-        res.elapsed_cycles = arch_read_cycles() - start_cycles;
+        res.elapsed_cycles = calc_elapsed_cycles(start_cycles, arch_read_cycles());
         return res;
     }
 
@@ -86,7 +90,7 @@ nov_debug_result_t nov_serial_write(void *raw_ctx, const char *buf, size_t len) 
         res.bytes_written++;
     }
 
-    res.elapsed_cycles = arch_read_cycles() - start_cycles;
+    res.elapsed_cycles = calc_elapsed_cycles(start_cycles, arch_read_cycles());
     return res;
 }
 
