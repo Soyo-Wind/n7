@@ -6,29 +6,14 @@
 
 #define VGA_DEFAULT_COLOR 0x07 // ライトグレー文字(7) / 黒背景(0)
 
-// BIOS Data Area (BDA) のアドレス
-#define BDA_VIDEO_COLS  ((volatile uint16_t *)0x044A) // 桁数 (Width)
-#define BDA_VIDEO_ROWS  ((volatile uint8_t  *)0x0484) // 行数 - 1 (Height - 1)
-
 static inline uint16_t vga_entry(unsigned char uc, uint8_t color) {
     return (uint16_t)uc | ((uint16_t)color << 8);
 }
 
 // BDAからWIDTH/HEIGHTを自動検出（不正な値の場合はデフォルトにフォールバック）
 static void vga_detect_size(size_t *out_w, size_t *out_h) {
-    size_t w = *BDA_VIDEO_COLS;
-    size_t h = (size_t)(*BDA_VIDEO_ROWS) + 1;
-
-    // 現実的なVGAテキストモードの範囲チェック
-    if (w == 0 || w > 256) {
-        w = VGA_WIDTH;
-    }
-    if (h <= 1 || h > 256) {
-        h = VGA_HEIGHT;
-    }
-
-    *out_w = w;
-    *out_h = h;
+    *out_w = VGA_WIDTH;
+    *out_h = VGA_HEIGHT;
 }
 
 static void vga_clear(vga_ctx_t *ctx, volatile uint16_t *buf, uint8_t color) {
@@ -91,6 +76,10 @@ nov_vga_result_t nov_vga_write(void *raw_ctx, const char *buf, size_t len) {
 
     vga_ctx_t *ctx = (vga_ctx_t *)raw_ctx;
     uintptr_t base = ctx->mmio_base ? ctx->mmio_base : (uintptr_t)VGA_DEFAULT_MMIO;
+    if (base < VGA_DEFAULT_MMIO || base > VGA_DEFAULT_MMIO + 4096ULL) {
+        res.status = NOV_ERR_INVALID_ARG;
+        return res;
+    }
     volatile uint16_t *vga_buf = (volatile uint16_t *)base;
 
     if (!ctx->initialized) {
@@ -109,6 +98,14 @@ nov_vga_result_t nov_vga_write(void *raw_ctx, const char *buf, size_t len) {
         ctx->column = 0;
         vga_clear(ctx, vga_buf, ctx->color);
         ctx->initialized = 1;
+    }
+
+    if (ctx->width == 0 || ctx->height == 0 ||
+        ctx->width > VGA_WIDTH || ctx->height > VGA_HEIGHT ||
+        ctx->row >= ctx->height || ctx->column >= ctx->width ||
+        ctx->width * ctx->height > 2048ULL) {
+        res.status = NOV_ERR_INVALID_ARG;
+        return res;
     }
 
     for (size_t i = 0; i < len; i++) {
