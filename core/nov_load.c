@@ -99,14 +99,20 @@ static bool nov_patch_code_capacity(const uint8_t *table_start, size_t remaining
     for (uint32_t i = 0; i < table->count; i++) {
         uint32_t code_size;
         uint32_t chunk_count;
-        uint32_t chunk_map_offset;
+        size_t chunk_map_offset;
         if (table->format != NOV_PATCH_FORMAT_VARIANT_IMAGES) {
             const nov_patch_compact_image_entry_t *entry =
                 (const nov_patch_compact_image_entry_t *)(entries_start +
                                                            (size_t)i * entry_size);
             code_size = entry->code_size;
             chunk_count = entry->chunk_count;
-            chunk_map_offset = (uint32_t)entry->chunk_map_offset * map_width;
+            if ((size_t)entry->chunk_map_offset >
+                SIZE_MAX / map_width) {
+                serial_puts("Driver "); serial_puts(driver_name);
+                serial_puts(": Variant chunk map offset overflow\n");
+                return false;
+            }
+            chunk_map_offset = (size_t)entry->chunk_map_offset * map_width;
         } else {
             const nov_patch_image_entry_t *entry =
                 (const nov_patch_image_entry_t *)(entries_start +
@@ -455,7 +461,7 @@ static bool load_single_driver(bump_alloc_t *alloc, size_t index, const void *fi
         serial_puts(": Invalid code_size or rx_offset\n");
         return false;
     }
-    if (sizeof(nov_drv_header_t) + (size_t)hdr->code_size > file_size) {
+    if ((size_t)hdr->code_size > file_size - sizeof(nov_drv_header_t)) {
         serial_puts("Driver #"); serial_put_dec(index);
         serial_puts(": Truncated code payload\n");
         return false;
@@ -469,8 +475,8 @@ static bool load_single_driver(bump_alloc_t *alloc, size_t index, const void *fi
     nov_tier_t verified_tier = NOV_TIER_NTESTED;
     if (!plat_verify_signature(file_buf, file_size, &verified_tier)) {
         serial_puts("Driver "); serial_puts(hdr->name);
-        serial_puts(": Signature unverified, fallback to NTESTED\n");
-        verified_tier = NOV_TIER_NTESTED;
+        serial_puts(": Signature verification failed\n");
+        return false;
     }
 
     const uint8_t *code_src = (const uint8_t *)file_buf + sizeof(nov_drv_header_t);
@@ -566,9 +572,41 @@ _Noreturn void nov_boot_and_jump(uintptr_t dram_base, uintptr_t dram_limit,
     }
 
     bump_alloc_t alloc = { .cursor = align_up(dram_base, NOV_PAGE_SIZE), .limit = dram_limit };
-    size_t ro_total_bytes = sizeof(nov_table_t) +
-        (NOV_CAT_MAX * NOV_MAX_DEVS_PER_CAT * sizeof(void *)) +
-        (driver_count * sizeof(nov_raw_dev_t)) + (driver_count * 24);
+    size_t ro_total_bytes = sizeof(nov_table_t);
+    if (NOV_CAT_MAX > SIZE_MAX / sizeof(void *) ||
+        NOV_CAT_MAX * sizeof(void *) >
+            SIZE_MAX - NOV_MAX_DEVS_PER_CAT * sizeof(void *)) {
+        serial_puts("Invalid RO table size. Halting.");
+        arch_halt_forever();
+    }
+    size_t cat_bytes = NOV_CAT_MAX * NOV_MAX_DEVS_PER_CAT * sizeof(void *);
+    if (ro_total_bytes > SIZE_MAX - cat_bytes) {
+        serial_puts("Invalid RO table size. Halting.");
+        arch_halt_forever();
+    }
+    ro_total_bytes += cat_bytes;
+    if (driver_count > SIZE_MAX / sizeof(nov_raw_dev_t)) {
+        serial_puts("Invalid driver count. Halting.");
+        arch_halt_forever();
+    }
+    size_t dev_bytes = driver_count * sizeof(nov_raw_dev_t);
+    if (ro_total_bytes > SIZE_MAX - dev_bytes) {
+        serial_puts("Invalid RO table size. Halting.");
+        arch_halt_forever();
+    }
+    ro_total_bytes += dev_bytes;
+    if (driver_count >
+        SIZE_MAX / sizeof(((nov_drv_header_t *)0)->name)) {
+        serial_puts("Invalid driver count. Halting.");
+        arch_halt_forever();
+    }
+    size_t name_bytes =
+        driver_count * sizeof(((nov_drv_header_t *)0)->name);
+    if (ro_total_bytes > SIZE_MAX - name_bytes) {
+        serial_puts("Invalid RO table size. Halting.");
+        arch_halt_forever();
+    }
+    ro_total_bytes += name_bytes;
 
     uintptr_t ro_base = alloc_pages(&alloc, ro_total_bytes, NOV_PERM_R);
     if (ro_base == 0) {
@@ -587,6 +625,7 @@ _Noreturn void nov_boot_and_jump(uintptr_t dram_base, uintptr_t dram_limit,
     size_t cat_counts[NOV_CAT_MAX] = {0};
     for (size_t c = 1; c < NOV_CAT_MAX; c++) {
         cat_arrays[c] = (const nov_raw_dev_t **)ro_ptr;
+        cat_arrays[c][0] = NULL;
         ro_ptr += NOV_MAX_DEVS_PER_CAT * sizeof(const nov_raw_dev_t *);
     }
 
@@ -636,8 +675,11 @@ _Noreturn void nov_boot_and_jump(uintptr_t dram_base, uintptr_t dram_limit,
             serial_puts(dev->meta.name); serial_puts("'\n");
             continue;
         }
-        char *dst_name = str_pool + (loaded_devs * 24);
-        plat_memcpy(dst_name, dev->meta.name, 24);
+        const size_t name_width =
+            sizeof(((nov_drv_header_t *)0)->name);
+        char *dst_name = str_pool + (loaded_devs * name_width);
+        plat_memcpy(dst_name, dev->meta.name, name_width);
+        dst_name[name_width - 1] = '\0';
         dev->meta.name = dst_name;
         size_t idx = cat_counts[cat]++;
         cat_arrays[cat][idx] = dev;

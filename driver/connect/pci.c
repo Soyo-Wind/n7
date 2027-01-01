@@ -9,6 +9,22 @@
 #define PCI_CONFIG_ADDRESS 0xCF8
 #define PCI_CONFIG_DATA    0xCFC
 
+static uint32_t pci_spinlock;
+
+static inline uint64_t pci_lock(void) {
+    uint64_t flags;
+    __asm__ volatile("pushfq; popq %0; cli" : "=r"(flags) :: "memory");
+    while (__atomic_exchange_n(&pci_spinlock, 1, __ATOMIC_ACQUIRE) != 0) {
+        __asm__ volatile("pause");
+    }
+    return flags;
+}
+
+static inline void pci_unlock(uint64_t flags) {
+    __atomic_store_n(&pci_spinlock, 0, __ATOMIC_RELEASE);
+    __asm__ volatile("pushq %0; popfq" :: "r"(flags) : "memory", "cc");
+}
+
 static inline uint32_t pci_config_address(
     uint8_t bus,
     uint8_t device,
@@ -28,15 +44,18 @@ static uint16_t pci_read16(
     uint8_t function,
     uint8_t offset
 ) {
+    uint64_t flags = pci_lock();
     uint32_t address = pci_config_address(
         bus, device, function, offset
     );
 
     arch_port_outl(PCI_CONFIG_ADDRESS, address);
 
-    return arch_port_inw(
+    uint16_t value = arch_port_inw(
         PCI_CONFIG_DATA + (offset & 2U)
     );
+    pci_unlock(flags);
+    return value;
 }
 
 static void pci_write16(
@@ -46,6 +65,7 @@ static void pci_write16(
     uint8_t offset,
     uint16_t value
 ) {
+    uint64_t flags = pci_lock();
     uint32_t address = pci_config_address(
         bus, device, function, offset
     );
@@ -56,6 +76,7 @@ static void pci_write16(
         PCI_CONFIG_DATA + (offset & 2U),
         value
     );
+    pci_unlock(flags);
 }
 
 static uint32_t pci_read32(
@@ -64,13 +85,16 @@ static uint32_t pci_read32(
     uint8_t function,
     uint8_t offset
 ) {
+    uint64_t flags = pci_lock();
     uint32_t address = pci_config_address(
         bus, device, function, offset
     );
 
     arch_port_outl(PCI_CONFIG_ADDRESS, address);
 
-    return arch_port_inl(PCI_CONFIG_DATA);
+    uint32_t value = arch_port_inl(PCI_CONFIG_DATA);
+    pci_unlock(flags);
+    return value;
 }
 
 static void pci_write32(
@@ -80,12 +104,14 @@ static void pci_write32(
     uint8_t offset,
     uint32_t value
 ) {
+    uint64_t flags = pci_lock();
     uint32_t address = pci_config_address(
         bus, device, function, offset
     );
 
     arch_port_outl(PCI_CONFIG_ADDRESS, address);
     arch_port_outl(PCI_CONFIG_DATA, value);
+    pci_unlock(flags);
 }
 
 static void pci_fill_result(
@@ -135,6 +161,11 @@ static int pci_find_next(
         uint8_t function = (uint8_t)(index & 7U);
 
         if (function != 0) {
+            uint32_t function0_id = pci_read32(
+                bus, device, 0, 0x00
+            );
+            if ((function0_id & 0xFFFFU) == 0xFFFFU)
+                continue;
             uint32_t header = pci_read32(
                 bus, device, 0, 0x0C
             );
@@ -188,7 +219,7 @@ static int pci_validate_bar_size(
 
     *size_out = 0;
 
-    if (width != 32 && width != 64)
+    if (width != 16 && width != 32 && width != 64)
         return 0;
 
     if (mask == 0)
@@ -196,7 +227,10 @@ static int pci_validate_bar_size(
 
     uint64_t size;
 
-    if (width == 32) {
+    if (width == 16) {
+        uint16_t mask16 = (uint16_t)mask;
+        size = (uint64_t)((uint16_t)(~mask16 + 1U));
+    } else if (width == 32) {
         uint32_t mask32 = (uint32_t)mask;
 
         size = (uint64_t)(
@@ -212,7 +246,12 @@ static int pci_validate_bar_size(
     if (!pci_is_power_of_two(size))
         return 0;
 
-    if (width == 32) {
+    if (width == 16) {
+        uint16_t expected =
+            (uint16_t)(~((uint16_t)size - 1U));
+        if ((uint16_t)mask != expected)
+            return 0;
+    } else if (width == 32) {
         uint32_t expected =
             (uint32_t)(~((uint32_t)size - 1U));
 
@@ -237,6 +276,10 @@ static int pci_get_bar(
     nov_pci_result_t *res
 ) {
     if (index >= 6)
+        return 0;
+
+    uint32_t id = pci_read32(bus, device, function, 0x00);
+    if ((id & 0xFFFFU) == 0xFFFFU)
         return 0;
 
     uint32_t header = pci_read32(
@@ -382,8 +425,10 @@ static int pci_probe_bar(
         bus, device, function, 0x04
     );
 
+    uint64_t probe_flags = pci_lock();
+    __asm__ volatile("cli");
     uint16_t disabled_command =
-        (uint16_t)(original_command & ~0x0007U);
+        (uint16_t)(original_command & ~0x0004U);
 
     pci_write16(
         bus, device, function,
@@ -445,6 +490,7 @@ static int pci_probe_bar(
         0x04,
         original_command
     );
+    pci_unlock(probe_flags);
 
     res->bar_size = 0;
     res->bar_size_valid = NOV_PCI_BAR_SIZE_UNKNOWN;
@@ -456,7 +502,7 @@ static int pci_probe_bar(
 
     if (res->bar_type == NOV_PCI_BAR_IO) {
         mask = (uint64_t)(mask_low & ~3U);
-        width = 32;
+        width = 16;
         min_size = 4;
     }
     else if (res->bar_type == NOV_PCI_BAR_MEM32) {
@@ -482,6 +528,8 @@ static int pci_probe_bar(
     if (mask == 0) {
         res->bar_type = NOV_PCI_BAR_UNUSED;
         res->bar_presence = NOV_PCI_BAR_ABSENT;
+        res->bar_base = 0;
+        res->bar_prefetchable = 0;
         return 1;
     }
 

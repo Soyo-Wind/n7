@@ -30,6 +30,7 @@ uint64_t nov_tsc_read_hw(void) {
                      : "=a"(lo), "=d"(hi), "=c"(aux)
                      :
                      : "memory");
+    __asm__ volatile("lfence" ::: "memory");
 #else
     __asm__ volatile("lfence\n\t"
                      "rdtsc"
@@ -66,18 +67,26 @@ static uint64_t detect_freq_cpuid(uint32_t max_basic_leaf) {
 static uint64_t calibrate_freq_pit(void) {
     const uint32_t pit_hz = 1193182;
     const uint16_t target_ticks = 11932; /* 約 10ms */
+    uint64_t flags;
+    __asm__ volatile("pushfq; popq %0; cli" : "=r"(flags) :: "memory");
 
     uint8_t port61 = arch_port_inb(0x61);
-    arch_port_outb(0x61, (port61 & ~0x02) | 0x01);
-
+    arch_port_outb(0x61, (port61 & ~0x03));
     arch_port_outb(0x43, 0xB0);
     arch_port_outb(0x42, (uint8_t)(target_ticks & 0xFF));
     arch_port_outb(0x42, (uint8_t)((target_ticks >> 8) & 0xFF));
+    arch_port_outb(0x61, (port61 & ~0x02) | 0x01);
 
     uint64_t start = nov_tsc_read_hw();
 
-    while ((arch_port_inb(0x61) & 0x20) == 0) {
+    uint32_t timeout = 1000000;
+    while (((arch_port_inb(0x61) & 0x20) == 0) && timeout--) {
         __asm__ volatile("pause");
+    }
+    if (timeout == 0) {
+        arch_port_outb(0x61, port61);
+        __asm__ volatile("pushq %0; popfq" :: "r"(flags) : "memory", "cc");
+        return 0;
     }
 
     uint64_t end = nov_tsc_read_hw();
@@ -85,7 +94,9 @@ static uint64_t calibrate_freq_pit(void) {
     arch_port_outb(0x61, port61);
 
     uint64_t elapsed_tsc = (end > start) ? (end - start) : 1;
-    return (elapsed_tsc * (uint64_t)pit_hz) / (uint64_t)target_ticks;
+    uint64_t freq = (elapsed_tsc * (uint64_t)pit_hz) / (uint64_t)target_ticks;
+    __asm__ volatile("pushq %0; popfq" :: "r"(flags) : "memory", "cc");
+    return freq;
 }
 
 /* --- 固定小数点乗数計算 --- */
@@ -98,7 +109,8 @@ static void calc_mult_shift(uint64_t freq_hz, uint32_t *out_mult, uint8_t *out_s
     }
 
     for (uint8_t s = 32; s > 0; s--) {
-        uint64_t m = (1000000000ULL << s) / freq_hz;
+        uint64_t numerator = 1000000000ULL << s;
+        uint64_t m = (numerator + freq_hz / 2) / freq_hz;
         if (m <= 0xFFFFFFFFULL && m > 0) {
             *out_mult = (uint32_t)m;
             *out_shift = s;
@@ -182,11 +194,23 @@ nov_timer_result_t nov_timer_control(void *raw_ctx, nov_timer_action_t action) {
     nov_timer_ctx_t *ctx = (nov_timer_ctx_t *)raw_ctx;
 
     if (!ctx->initialized) {
+        static uint32_t timer_init_lock;
+        uint64_t flags;
+        __asm__ volatile("pushfq; popq %0; cli" : "=r"(flags) :: "memory");
+        while (__atomic_exchange_n(&timer_init_lock, 1, __ATOMIC_ACQUIRE) != 0) {
+            __asm__ volatile("pause");
+        }
+        if (!ctx->initialized) {
         nov_status_t st = timer_init(ctx);
         if (st != NOV_OK) {
+            __atomic_store_n(&timer_init_lock, 0, __ATOMIC_RELEASE);
+            __asm__ volatile("pushq %0; popfq" :: "r"(flags) : "memory", "cc");
             res.status = st;
             return res;
         }
+        }
+        __atomic_store_n(&timer_init_lock, 0, __ATOMIC_RELEASE);
+        __asm__ volatile("pushq %0; popfq" :: "r"(flags) : "memory", "cc");
     }
 
     switch (action) {
