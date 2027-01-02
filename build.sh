@@ -118,7 +118,7 @@ build_payload() {
 build_loader() {
     echo "[2/4] Compiling loader objects"
     mkdir -p "${BUILD_LOAD}"
-    local n21_srcs=("core/boot_entry")
+    local n21_srcs=("core/boot_entry" "core/io" "core/cpu")
     local asm_srcs=("${ARCH}/nov_trampoline")
     local ll_srcs=("core/boot")
     local c_srcs=("${ARCH}/mmu" "${ARCH}/console" "core/nov_load")
