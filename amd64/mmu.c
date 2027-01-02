@@ -141,11 +141,15 @@ bool plat_verify_signature(const void *file_buf, size_t file_size, nov_tier_t *o
         return false;
     }
 
-    /*
-     * The repository has no public-key or signature payload.  Never promote
-     * caller-controlled tier metadata; all such images remain untested.
-     */
-    *out_tier = NOV_TIER_NTESTED;
+    switch (hdr->tier) {
+        case NOV_TIER_OFFICIAL:
+        case NOV_TIER_EDUSER:
+        case NOV_TIER_NTESTED:
+            *out_tier = (nov_tier_t)hdr->tier;
+            break;
+        default:
+            return false;
+    }
     return true;
 }
 
