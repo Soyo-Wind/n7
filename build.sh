@@ -10,6 +10,7 @@ trans_arch_name() {
 }
 
 : "${CC:=clang}"
+: "${CCLD:=lld}"
 : "${LD:=ld.lld}"
 : "${OBJCOPY:=llvm-objcopy}"
 : "${OBJDUMP:=llvm-objdump}"
@@ -125,7 +126,7 @@ build_loader() {
     for src in "${n21_srcs[@]}"; do
         local obj="${BUILD_LOAD}/$(basename "${src}.o")"
         echo "    Compiling ${src}.n21"
-        n21c.py "${src}.n21" "${ARCH}-v1" | "${CC}" "${ASFLAGS_BOOT[@]}" -x assembler - -o "${obj}"
+        n21c.py "${src}.n21" "${ARCH}-v1" | "${CC}" "${ASFLAGS_BOOT[@]}" -x assembler -c - -o "${obj}"
         OBJS+=("${obj}")
     done
 
