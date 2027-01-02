@@ -3,11 +3,15 @@
 
 #include "nov_abi.h"
 #include "nov_driver_fmt.h"
-#include "io.h"
 #include "nov_connect.h"
 
 #define PCI_CONFIG_ADDRESS 0xCF8
 #define PCI_CONFIG_DATA    0xCFC
+
+extern uint16_t arch_port_inw(uint16_t port);
+extern void arch_port_outw(uint16_t port, uint16_t val);
+extern void arch_port_outl(uint16_t port, uint32_t value);
+extern uint32_t arch_port_inl(uint16_t port);
 
 static uint32_t pci_spinlock;
 
