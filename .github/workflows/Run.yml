@@ -32,8 +32,11 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Initialize log dir
-        run: mkdir -p .ci-logs
+      - name: Initialize
+        run: |
+          wget -O /bin/n21c.py https://raw.githubusercontent.com/Soyo-Wind/n21/refs/heads/main/n21c.py
+          chmod +x /bin/n21c.py
+          mkdir -p .ci-logs
 
       - name: Check tool
         id: check_tool
