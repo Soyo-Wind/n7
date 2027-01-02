@@ -37,12 +37,9 @@ CFLAGS_DRV_V3=("${CFLAGS_DRV_BASE[@]/-march=${ARCHT}/-march=${ARCHT}-v3}" -DNOV_
 CFLAGS_DRV_V4=("${CFLAGS_DRV_BASE[@]/-march=${ARCHT}/-march=${ARCHT}-v4}" -DNOV_TARGET_V2)
 
 ASFLAGS_BOOT=("${ASFLAGS_COMMON[@]}" -march=${ARCHT} -fno-pic)
-DATALAYOUT="e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
-LLFLAGS_BOOT=(--target="${TARGET}" -Oz -fno-asynchronous-unwind-tables)
 CFLAGS_BOOT=("${CFLAGS_COMMON[@]}" -march=${ARCHT} -Oz -flto -ffunction-sections -fdata-sections -mcmodel=small -fno-pic -Icore)
 
 CFLAGS_PAYLOAD=("${CFLAGS_COMMON[@]}" -march=${ARCHT} -O3 -flto -ffunction-sections -fdata-sections -mcmodel=small -fno-pic)
-
 
 adjust() {
     echo "Removing non-breaking spaces from source files..."
@@ -125,37 +122,13 @@ build_payload() {
 build_loader() {
     echo "[2/4] Compiling loader objects"
     mkdir -p "${BUILD_LOAD}"
-    local n21_srcs=("core/boot_entry" "core/io" "core/cpu" "core/nov_trampoline")
-    local asm_srcs=()
-    local ll_srcs=("core/boot")
+    local n21_srcs=("core/boot_entry" "core/io" "core/cpu" "core/nov_trampoline" "core/boot")
     local c_srcs=("${ARCH}/mmu" "${ARCH}/console" "core/nov_load")
 
     for src in "${n21_srcs[@]}"; do
         local obj="${BUILD_LOAD}/$(basename "${src}.o")"
         echo "    Compiling ${src}.n21"
         n21c.py "${src}.n21" "${ARCH}-v1" | "${CC}" "${ASFLAGS_BOOT[@]}" -x assembler -c - -o "${obj}"
-        OBJS+=("${obj}")
-    done
-
-    for src in "${asm_srcs[@]}"; do
-        local obj="${BUILD_LOAD}/$(basename "${src}.o")"
-        echo "    Compiling ${src}.s"
-        "${CC}" "${ASFLAGS_BOOT[@]}" -c "${src}.s" -o "${obj}"
-        OBJS+=("${obj}")
-    done
-
-    for src in "${ll_srcs[@]}"; do
-        local ll_in="${src}.ll"
-        local ll_tmp="${BUILD_LOAD}/$(basename "${src}").configured.ll"
-        local obj="${BUILD_LOAD}/$(basename "${src}").o"
-        echo "    Compiling ${ll_in}"
-        {
-            echo "target datalayout = \"${DATALAYOUT}\""
-            echo "target triple = \"${TARGET}\""
-            cat "${ll_in}"
-        } > "${ll_tmp}"
-        "${CC}" "${LLFLAGS_BOOT[@]}" -c "${ll_tmp}" -o "${obj}"
-        rm "${ll_tmp}"
         OBJS+=("${obj}")
     done
 
