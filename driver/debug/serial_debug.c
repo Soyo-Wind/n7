@@ -3,8 +3,6 @@
 #include "nov_abi.h"
 #include "nov_debug.h"
 #include "nov_driver_fmt.h"
-#include "cpu.h"
-#include "io.h"
 
 #define COM1_PORT 0x3F8
 #define UART_TX_TIMEOUT 1000000u
