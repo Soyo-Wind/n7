@@ -14,6 +14,7 @@ extern void arch_port_outw(uint16_t port, uint16_t val);
 extern void arch_port_outl(uint16_t port, uint32_t value);
 extern uint32_t arch_port_inl(uint16_t port);
 extern void arch_pause(void);
+__attribute__((noreturn)) extern void arch_halt_forever(void);
 
 static int running_in_hypervisor(void) {
     uint32_t eax, ebx, ecx, edx;
