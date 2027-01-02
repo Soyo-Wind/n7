@@ -117,9 +117,17 @@ build_payload() {
 build_loader() {
     echo "[2/4] Compiling loader objects"
     mkdir -p "${BUILD_LOAD}"
-    local asm_srcs=("${ARCH}/boot_entry" "${ARCH}/nov_trampoline")
+    local n21_srcs=("core/boot_entry")
+    local asm_srcs=("${ARCH}/nov_trampoline")
     local ll_srcs=("core/boot")
     local c_srcs=("${ARCH}/mmu" "${ARCH}/console" "core/nov_load")
+
+    for src in "${n21_srcs[@]}"; do
+        local obj="${BUILD_LOAD}/$(basename "${src}.o")"
+        echo "    Compiling ${src}.n21"
+        n21c.py "${src}.n21" "${ARCH}-v1" | "${CC}" "${ASFLAGS_BOOT[@]}" -x assembler - -o "${obj}"
+        OBJS+=("${obj}")
+    done
 
     for src in "${asm_srcs[@]}"; do
         local obj="${BUILD_LOAD}/$(basename "${src}.o")"
