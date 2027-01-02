@@ -3,11 +3,17 @@
 #include "nov_abi.h"
 #include "nov_power.h"
 #include "nov_driver_fmt.h"
-#include "io.h"
-#include "cpu.h"
 #include "acpi.h"
 
 #define QEMU_PORT 0xF4
+
+extern uint8_t arch_port_inb(uint16_t port);
+extern void arch_port_outb(uint16_t port, uint8_t val);
+extern uint16_t arch_port_inw(uint16_t port);
+extern void arch_port_outw(uint16_t port, uint16_t val);
+extern void arch_port_outl(uint16_t port, uint32_t value);
+extern uint32_t arch_port_inl(uint16_t port);
+extern void arch_pause(void);
 
 static int running_in_hypervisor(void) {
     uint32_t eax, ebx, ecx, edx;
