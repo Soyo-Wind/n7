@@ -1,6 +1,12 @@
 import random
 import struct
 import unittest
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 from script.pack_nov import (
     CAP_V2,

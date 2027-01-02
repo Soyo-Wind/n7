@@ -134,6 +134,13 @@ bool plat_verify_signature(const void *file_buf, size_t file_size, nov_tier_t *o
         return false;
     }
     const nov_drv_header_t *hdr = (const nov_drv_header_t *)file_buf;
+    if (hdr->magic != NOV_DRV_MAGIC ||
+        hdr->abi_version != NOV_ABI_VERSION ||
+        hdr->code_size == 0 ||
+        hdr->code_size > file_size - sizeof(nov_drv_header_t)) {
+        return false;
+    }
+
     switch (hdr->tier) {
         case NOV_TIER_OFFICIAL:
         case NOV_TIER_EDUSER:
@@ -143,7 +150,6 @@ bool plat_verify_signature(const void *file_buf, size_t file_size, nov_tier_t *o
         default:
             return false;
     }
-
     return true;
 }
 
