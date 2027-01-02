@@ -4,7 +4,6 @@
 #include "nov_abi.h"
 #include "nov_driver_fmt.h"
 #include "plat.h"
-#include "cpu.h"
 #include "JII.h"
 
 #define NOV_PERM_R (1U << 0)
@@ -13,6 +12,7 @@
 #define NOV_MAX_DEVS_PER_CAT 16
 #define NOV_INITIAL_STACK_SIZE (64 * 1024)
 
+__attribute__((noreturn)) extern void arch_halt_forever(void);
 extern _Noreturn void arch_trampoline_jump(uintptr_t nov_mem_end, const nov_table_t *table, uintptr_t payload_entry, uintptr_t payload_stack);
 
 static void serial_puts(const char *s) {

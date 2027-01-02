@@ -4,7 +4,8 @@
 #include "nov_debug.h"
 #include "nov_irq.h"
 #include "nov_power.h"
-#include "cpu.h"
+
+__attribute__((noreturn)) extern void arch_halt_forever(void);
 
 static const char hex_chars[] = "0123456789abcdef";
 

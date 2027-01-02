@@ -1,0 +1,74 @@
+// --- Port IO (System V ABI: arg0 = rdi/di/dx, arg1 = rsi/sil/si/esi, ret = rax/al/ax/eax) ---
+
+(call) [amd64-v1, amd64-v2] {U8}
+arch_port_inb(U16 %port):
+    amd64-v1, amd64-v2:
+        mov dx, di
+        in al, dx
+        movzx eax, al
+        ret
+
+(call) [amd64-v1, amd64-v2] {none}
+arch_port_outb(U16 %port, U8 %val):
+    amd64-v1, amd64-v2:
+        mov dx, di
+        mov al, sil
+        out dx, al
+        ret
+
+(call) [amd64-v1, amd64-v2] {U16}
+arch_port_inw(U16 %port):
+    amd64-v1, amd64-v2:
+        mov dx, di
+        in ax, dx
+        movzx eax, ax
+        ret
+
+(call) [amd64-v1, amd64-v2] {none}
+arch_port_outw(U16 %port, U16 %val):
+    amd64-v1, amd64-v2:
+        mov dx, di
+        mov ax, si
+        out dx, ax
+        ret
+
+(call) [amd64-v1, amd64-v2] {none}
+arch_port_outl(U16 %port, U32 %val):
+    amd64-v1, amd64-v2:
+        mov dx, di
+        mov eax, esi
+        out dx, eax
+        ret
+
+(call) [amd64-v1, amd64-v2] {U32}
+arch_port_inl(U16 %port):
+    amd64-v1, amd64-v2:
+        mov dx, di
+        in eax, dx
+        ret
+
+// --- MMIO (arg0 = rdi(addr), arg1 = rsi(val), ret = rax) ---
+
+(call) [amd64-v1, amd64-v2] {none}
+arch_mmio_write32(U64 %addr, U32 %val):
+    amd64-v1, amd64-v2:
+        mov dword ptr [rdi], esi
+        ret
+
+(call) [amd64-v1, amd64-v2] {U32}
+arch_mmio_read32(U64 %addr):
+    amd64-v1, amd64-v2:
+        mov eax, dword ptr [rdi]
+        ret
+
+(call) [amd64-v1, amd64-v2] {none}
+arch_mmio_write64(U64 %addr, U64 %val):
+    amd64-v1, amd64-v2:
+        mov qword ptr [rdi], rsi
+        ret
+
+(call) [amd64-v1, amd64-v2] {U64}
+arch_mmio_read64(U64 %addr):
+    amd64-v1, amd64-v2:
+        mov rax, qword ptr [rdi]
+        ret

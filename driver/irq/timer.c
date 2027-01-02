@@ -4,7 +4,9 @@
 #include "nov_driver_fmt.h"
 #include "nov_patch.h"
 #include "nov_irq.h"
-#include "io.h"
+
+extern uint8_t arch_port_inb(uint16_t port);
+extern void arch_port_outb(uint16_t port, uint8_t val);
 
 /* --- CPUID ヘルパー --- */
 

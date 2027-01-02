@@ -1,0 +1,34 @@
+// --- CPU / Barrier / Halt ---
+
+(call) [amd64-v1, amd64-v2] {U64}
+arch_read_cycles(none):
+    amd64-v1, amd64-v2:
+        rdtsc
+        shl rdx, 32
+        or rax, rdx
+        ret
+
+(call) [amd64-v1, amd64-v2] {none}
+arch_cpu_relax(none):
+    amd64-v1, amd64-v2:
+        pause
+        ret
+
+(call) [amd64-v1, amd64-v2] {none}
+arch_memory_barrier(none):
+    amd64-v1, amd64-v2:
+        // コンパイラバリアのみ（関数呼び出し自体がバリアになる）
+        ret
+
+(call) [amd64-v1, amd64-v2] {none}
+arch_pause(none):
+    amd64-v1, amd64-v2:
+        pause
+        ret
+
+(call, jmp) [amd64-v1, amd64-v2] {none}
+arch_halt_forever(none):
+    amd64-v1, amd64-v2:
+        cli
+        1:  hlt
+        jmp 1b

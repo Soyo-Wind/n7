@@ -3,11 +3,14 @@
 #include "nov_abi.h"
 #include "nov_debug.h"
 #include "nov_driver_fmt.h"
-#include "cpu.h"
-#include "io.h"
 
 #define COM1_PORT 0x3F8
 #define UART_TX_TIMEOUT 1000000u
+
+extern uint64_t arch_read_cycles(void);
+extern void arch_cpu_relax(void);
+extern uint8_t arch_port_inb(uint16_t port);
+extern void arch_port_outb(uint16_t port, uint8_t val);
 
 static uint64_t calc_elapsed_cycles(uint64_t start, uint64_t end) {
     return (end >= start) ? (end - start) : 0;

@@ -3,8 +3,10 @@
 #include <stdbool.h>
 #include "nov_abi.h"
 #include "plat.h"
-#include "io.h"
-#include "cpu.h"
+
+extern uint8_t arch_port_inb(uint16_t port);
+extern void arch_port_outb(uint16_t port, uint8_t val);
+extern void arch_pause(void);
 
 static void serial_init_once(void) {
     static bool initialized = false;
