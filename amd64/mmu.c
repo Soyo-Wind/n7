@@ -134,16 +134,18 @@ bool plat_verify_signature(const void *file_buf, size_t file_size, nov_tier_t *o
         return false;
     }
     const nov_drv_header_t *hdr = (const nov_drv_header_t *)file_buf;
-    switch (hdr->tier) {
-        case NOV_TIER_OFFICIAL:
-        case NOV_TIER_EDUSER:
-        case NOV_TIER_NTESTED:
-            *out_tier = (nov_tier_t)hdr->tier;
-            break;
-        default:
-            return false;
+    if (hdr->magic != NOV_DRV_MAGIC ||
+        hdr->abi_version != NOV_ABI_VERSION ||
+        hdr->code_size == 0 ||
+        hdr->code_size > file_size - sizeof(nov_drv_header_t)) {
+        return false;
     }
 
+    /*
+     * The repository has no public-key or signature payload.  Never promote
+     * caller-controlled tier metadata; all such images remain untested.
+     */
+    *out_tier = NOV_TIER_NTESTED;
     return true;
 }
 
