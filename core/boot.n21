@@ -1,0 +1,18 @@
+(call) [amd64-v1, amd64-v2] {none}
+amd64_boot_start(none):
+    amd64-v1, amd64-v2:
+        call plat_init_mmu
+
+        // driver_count = (embedded_drivers_end - embedded_drivers_start) / 16
+        lea rdx, [rip + embedded_drivers_start]
+        lea rcx, [rip + embedded_drivers_end]
+        sub rcx, rdx
+        shr rcx, 4
+
+        // nov_boot_and_jump(KERNEL_PHYS_BASE, KERNEL_VIRT_BASE, start, count, kernel_main)
+        mov rdi, 0x100000
+        mov rsi, 0x40000000
+        lea r8, [rip + kernel_main]
+
+        call nov_boot_and_jump
+        ret
