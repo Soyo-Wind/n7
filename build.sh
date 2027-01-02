@@ -10,7 +10,6 @@ trans_arch_name() {
 }
 
 : "${CC:=clang}"
-: "${CCLD:=lld}"
 : "${LD:=ld.lld}"
 : "${OBJCOPY:=llvm-objcopy}"
 : "${OBJDUMP:=llvm-objdump}"
@@ -70,13 +69,21 @@ link_driver_variant() {
     local obj="$1" base_out="$2"
     "${LD}" -e 0 -T "${DRV_LD}" -nostdlib --no-dynamic-linker \
         --build-id=none \
-        "${obj}" -o "${base_out}.elf"
+        "${obj}" "${BUILD_DRV}/io.o" "${BUILD_DRV}/cpu.o" -o "${base_out}.elf"
     "${OBJCOPY}" -O binary "${base_out}.elf" "${base_out}.raw"
 }
 
 build_drivers() {
     echo "[1/4] Compiling driver images"
     mkdir -p "${BUILD_DRV}"
+
+    # ドライバリンク用の io.o / cpu.o を先にコンパイル（-fPIC）
+    for src in "core/io" "core/cpu"; do
+        local out_obj="${BUILD_DRV}/$(basename "${src}").o"
+        echo "    Compiling ${src}.n21 (for driver)"
+        n21c.py "${src}.n21" "${ARCH}-v1" | "${CC}" "${ASFLAGS_COMMON[@]}" -march=${ARCHT} -fPIC -x assembler -c - -o "${out_obj}"
+    done
+
     while IFS=: read -r type src label tag; do
         [[ -z "${type}" || "${type}" == \#* ]] && continue
         local place="driver/${src}"
